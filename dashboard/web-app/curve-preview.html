@@ -110,7 +110,7 @@
   .step-fields{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:6px}
   .flow-step details{margin-top:6px;padding:4px 0;font-size:.82rem;color:#c7f2e2}
   .flow-step details label{display:flex;align-items:center;padding-top:4px;color:#dfece7}
-  .step-actions{display:flex;gap:5px;margin-top:5px}
+  .step-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
   .step-actions button{min-height:33px;padding:4px 8px;font-size:.78rem}
   button.danger{color:#ffceca;border-color:#a36b64}
   .delete-confirm{display:grid;gap:8px}
@@ -157,7 +157,7 @@
   <div class="layout">
     <section class="map-frame" aria-label="แผนที่ชั้น 9">
       <div class="map-bar">
-        <span class="floor"><svg class="icon" aria-hidden="true"><use href="#i-floor"/></svg>ชั้น 9</span><span class="map-help">กลิ้งเมาส์เพื่อซูม</span>
+        <span class="floor"><svg class="icon" aria-hidden="true"><use href="#i-floor"/></svg>ชั้น 9</span><span class="map-help">กลิ้งเมาส์เพื่อซูม</span><span id="start-pick-hint" role="status" hidden></span>
         <div class="zoom" role="group" aria-label="ปรับมุมมองแผนที่">
           <button id="zoom-in" type="button" aria-label="ซูมเข้า" title="ซูมเข้า"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
           <button id="zoom-out" type="button" aria-label="ซูมออก" title="ซูมออก"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
@@ -207,8 +207,12 @@
         </section>
         <section id="work-missions" hidden aria-label="คลัง Mission">
           <div class="controls fleet-editor">
+            <label>AMR<select id="mission-robot"></select></label>
             <label>เส้นทางที่บันทึกไว้<select id="mission-select"></select></label>
-            <button id="blank-mission" type="button">+ วาดเส้นทางใหม่</button>
+            <div class="fleet-buttons">
+              <button id="blank-mission" type="button">+ วาดเส้นทางใหม่</button>
+              <button id="pick-mission-start" type="button" aria-pressed="false">เลือกจุดเริ่ม</button>
+            </div>
             <label>ชื่อ Mission<input id="mission-name" type="text" maxlength="50" required></label>
             <div class="fleet-buttons">
               <button id="save-mission" type="button">บันทึกทับ</button>
@@ -247,13 +251,27 @@
           </section>
         </section>
         <section id="work-flows" class="controls fleet-editor" hidden aria-label="จัดลำดับ System Flow">
-          <label>System Flow<select id="flow-select"></select></label>
+          <label>Flow ที่บันทึกไว้<select id="flow-select"></select></label>
+          <label>ชื่อ Flow<input id="flow-name" type="text" maxlength="50" required></label>
+          <div class="fleet-buttons">
+            <button id="overwrite-flow" type="button">บันทึกทับ</button>
+            <button id="copy-flow" class="primary" type="button">บันทึกเป็น Flow ใหม่</button>
+          </div>
+          <button id="delete-flow" class="danger" type="button">ลบ Flow นี้</button>
+          <div id="delete-flow-confirm" class="delete-confirm" hidden>
+            <p id="delete-flow-prompt"></p>
+            <div class="fleet-buttons">
+              <button id="cancel-delete-flow" type="button">ยกเลิก</button>
+              <button id="confirm-delete-flow" class="danger" type="button">ยืนยันการลบ</button>
+            </div>
+          </div>
+          <p id="flow-save-status" class="hint" role="status"></p>
           <div class="fleet-buttons">
             <button id="order-sequence" type="button">ต่อกันตามรายการ</button>
-            <button id="order-parallel" type="button">ขนานหลังขั้นแรก</button>
           </div>
-          <p class="hint">ใช้ ↑ ↓ จัดลำดับใน Flow แบบต่อกันหรือแบบขนาน หรือเปิดเงื่อนไขเพื่อระบุว่าต้องรอขั้นไหน</p>
+          <p class="hint">ใช้ ↑ ↓ จัดลำดับใน Flow หรือเปิดเงื่อนไขเพื่อระบุว่าต้องรอขั้นไหน</p>
           <p id="flow-edit-status" class="hint" role="status"></p>
+          <p id="flow-missing-status" class="hint" role="status" hidden></p>
           <ol id="flow-steps" class="flow-steps"></ol>
           <button id="add-step" type="button">+ เพิ่มขั้น</button>
         </section>
@@ -676,7 +694,7 @@
   });
   map.addEventListener('pointerdown', event => {
     if (gesture || event.button !== 0 || event.target.closest('[data-robot]')) return;
-    const marker = work === 'missions' ? event.target.closest('[data-index]') : null;
+    const marker = work === 'missions' && !pickingMissionStart ? event.target.closest('[data-index]') : null;
     const index = marker ? Number(marker.dataset.index) : null;
     const from = positionOnMap(event);
     const point = points[index];
@@ -715,12 +733,22 @@
     const { index, moved } = gesture;
     gesture = null;
     map.classList.remove('dragging');
-    if (event.type !== 'pointerup' || work !== 'missions' || fleetRun) return;
+    if (event.type !== 'pointerup' || fleetRun) return;
+    if (work !== 'missions') return;
     if (index === null && !moved) {
       const position = positionOnMap(event);
       if (position.x < 0 || position.y < 0 || position.x > mapWidth || position.y > mapHeight) return;
       stopPreview();
-      points.push({ x: Math.round(position.x), y: Math.round(position.y), radius: 0 });
+      const point = { x: Math.round(position.x), y: Math.round(position.y), radius: 0 };
+      if (pickingMissionStart) {
+        points[0] = point;
+        setMissionStartPicker(false);
+        selectPoint(0);
+        setSheet(true);
+        query('#pick-mission-start').focus();
+        return;
+      }
+      points.push(point);
       selectPoint(points.length - 1);
     } else if (index !== null) {
       selectPoint(index);
@@ -771,7 +799,7 @@
   clear.addEventListener('click', () => {
     stopPreview();
     points = [{ ...start }];
-    drafts.get(missionId).points = points;
+    drafts.get(missionDraftKey()).points = points;
     overflow.open = false;
     selectPoint(0);
   });
@@ -779,7 +807,7 @@
     stopPreview();
     overflow.open = false;
     points = examplePoints(activeRobot(), false);
-    drafts.get(missionId).points = points;
+    drafts.get(missionDraftKey()).points = points;
     selected = 1;
     render();
   }
@@ -794,7 +822,12 @@
   const workspaceKey = 'smart-factory-route-editor-workspace-v2';
   const query = selector => document.querySelector(selector);
   const flowSelect = query('#flow-select');
+  const flowName = query('#flow-name');
+  const flowSaveStatus = query('#flow-save-status');
+  const deleteFlowConfirm = query('#delete-flow-confirm');
   const missionSelect = query('#mission-select');
+  const missionRobot = query('#mission-robot');
+  const missionStartButton = query('#pick-mission-start');
   const missionName = query('#mission-name');
   const previewMission = query('#preview-mission');
   const saveStatus = query('#save-status');
@@ -809,6 +842,7 @@
   const focusButton = query('#focus-robot');
   const tabs = [...document.querySelectorAll('[data-work]')];
   const drafts = new Map();
+  const missionSelections = new Map();
   let fleetRun = null;
   let work = 'amr';
   let robotId = robots[0].id;
@@ -844,12 +878,18 @@
     ) && routePoints.some(point => point.x !== routePoints[0].x || point.y !== routePoints[0].y);
   }
 
-  function flowProblem(steps, catalog) {
+  function validStart(point) {
+    return Number.isFinite(point?.x) && point.x >= 0 && point.x <= mapWidth &&
+      Number.isFinite(point?.y) && point.y >= 0 && point.y <= mapHeight;
+  }
+
+  function flowProblem(steps) {
     const ids = new Set(steps.map(step => step?.id));
     if (ids.size !== steps.length) return 'พบขั้นซ้ำใน Flow';
     for (const step of steps) {
-      if (typeof step?.id !== 'string' || !catalog.some(mission => mission.id === step.missionId) ||
-          !robotById.has(step.robot) || !Array.isArray(step.after) || step.after.some(id => !ids.has(id))) {
+      if (typeof step?.id !== 'string' || typeof step.missionId !== 'string' ||
+          !robotById.has(step.robot) || (step.start !== undefined && !validStart(step.start)) ||
+          !Array.isArray(step.after) || step.after.some(id => !ids.has(id))) {
         return 'ตรวจ Mission, AMR และเงื่อนไขเริ่มงานของทุกขั้น';
       }
     }
@@ -873,37 +913,64 @@
   }
 
   function validWorkspace(value) {
-    if (!value || !Array.isArray(value.catalog) || !Array.isArray(value.flows) || !value.flows.length) return false;
+    if (!value || !Array.isArray(value.catalog) || !Array.isArray(value.flows)) return false;
     const { catalog, flows } = value;
     return new Set(catalog.map(mission => mission?.id)).size === catalog.length &&
       catalog.every(mission => typeof mission?.id === 'string' && typeof mission.name === 'string' &&
         mission.name.trim() && validRoute(mission.points)) &&
       new Set(flows.map(flow => flow?.id)).size === flows.length &&
       flows.every(flow => typeof flow?.id === 'string' && typeof flow.name === 'string' &&
-        Array.isArray(flow.steps) && !flowProblem(flow.steps, catalog));
+        Array.isArray(flow.steps) && !flowProblem(flow.steps));
+  }
+
+  function withoutRetiredExample(workspace) {
+    const example = fromLegacy([exampleFlow('parallel', 'Flow 2 · แยกวิ่งพร้อมกัน', true)]);
+    const [retiredFlow] = example.flows;
+    const flows = workspace.flows.filter(flow =>
+      flow.id !== retiredFlow.id || JSON.stringify(flow.steps) !== JSON.stringify(retiredFlow.steps) ||
+      flow.name !== retiredFlow.name);
+    if (!flows.length) return workspace;
+
+    const usedMissions = new Set(flows.flatMap(flow => flow.steps.map(step => step.missionId)));
+    const catalog = workspace.catalog.filter(mission => usedMissions.has(mission.id) ||
+      !example.catalog.some(retired => retired.id === mission.id && retired.name === mission.name &&
+        JSON.stringify(retired.points) === JSON.stringify(mission.points)));
+    return { catalog, flows };
   }
 
   function loadWorkspace() {
     try {
       const saved = JSON.parse(localStorage.getItem(workspaceKey));
-      if (validWorkspace(saved)) return saved;
+      if (validWorkspace(saved)) return withoutRetiredExample(saved);
       const legacy = JSON.parse(localStorage.getItem(legacyKey));
       if (Array.isArray(legacy)) {
         const migrated = fromLegacy(legacy);
-        if (validWorkspace(migrated)) return migrated;
+        if (validWorkspace(migrated)) return withoutRetiredExample(migrated);
       }
     } catch {
       // The examples are available when saved data cannot be read.
     }
-    return fromLegacy([exampleFlow('sequence', 'Flow 1 · วิ่งต่อกัน', false),
-      exampleFlow('parallel', 'Flow 2 · แยกวิ่งพร้อมกัน', true)]);
+    return fromLegacy([exampleFlow('sequence', 'Flow 1 · วิ่งต่อกัน', false)]);
   }
 
   let workspace = loadWorkspace();
-  let flowId = workspace.flows[0].id;
-  const activeFlow = () => workspace.flows.find(flow => flow.id === flowId);
+  let flowId = workspace.flows[0]?.id ?? '';
+  let pickingMissionStart = false;
+  const flowDrafts = new Map();
+  const savedFlow = () => workspace.flows.find(flow => flow.id === flowId);
+  const activeFlow = () => flowDrafts.get(flowId) ?? savedFlow() ?? { id: '', name: '', steps: [] };
   const findMission = id => workspace.catalog.find(mission => mission.id === id);
   const activeRobot = () => robotById.get(robotId);
+  function missionOwner(mission) {
+    const exampleNumber = /^(?:sequence|parallel)-m([123])$/.exec(mission.id)?.[1];
+    return mission.robot ?? (exampleNumber ? 'amr' + exampleNumber : undefined);
+  }
+
+  const missionsForRobot = () => workspace.catalog.filter(mission => {
+    const owner = missionOwner(mission);
+    return !owner || owner === robotId;
+  });
+  const missionDraftKey = () => missionId || robotId;
   const robotLabel = robot => 'AMR ' + robot.number + (robot.number === 1 ? ' · MiR .105' : '');
   const robotOptions = robots.map(robot => ({ id: robot.id, name: robotLabel(robot) }));
 
@@ -925,9 +992,11 @@
 
   function renderMissionFields() {
     const unsaved = { id: '', name: 'เส้นทางใหม่ที่ยังไม่บันทึก' };
-    setOptions(missionSelect, missionId ? workspace.catalog : [unsaved, ...workspace.catalog], missionId);
+    const missions = missionsForRobot();
+    setOptions(missionSelect, missionId ? missions : [unsaved, ...missions], missionId);
+    setOptions(missionRobot, robotOptions, robotId);
     setOptions(previewMission, workspace.catalog, previewMission.value || missionId);
-    missionName.value = drafts.get(missionId).name;
+    missionName.value = drafts.get(missionDraftKey()).name;
     query('#save-mission').disabled = !missionId;
     query('#delete-mission').disabled = !missionId;
     previewMission.disabled = !workspace.catalog.length;
@@ -954,28 +1023,40 @@
 
   function openMission(id) {
     stopPreview();
+    setMissionStartPicker(false);
     missionId = id;
-    if (!drafts.has(id)) {
+    missionSelections.set(robotId, id);
+    const key = missionDraftKey();
+    if (!drafts.has(key)) {
       const saved = findMission(id);
-      drafts.set(id, saved ? structuredClone(saved) : { name: '', points: [parkingPoint(activeRobot())] });
+      drafts.set(key, saved ? structuredClone(saved) : { name: '', points: [parkingPoint(activeRobot())] });
     }
-    points = drafts.get(id).points;
+    points = drafts.get(key).points;
     start = { ...(findMission(id)?.points[0] ?? points[0]) };
     selected = 0;
     renderMissionFields();
     render();
   }
 
+  function openRobotMission() {
+    const missions = missionsForRobot();
+    const previous = missionSelections.get(robotId);
+    openMission(previous === '' || missions.some(mission => mission.id === previous)
+      ? previous : missions[0]?.id ?? '');
+  }
+
   function selectRobot(id) {
     if (fleetRun || !robotById.has(id)) return;
     stopPreview();
     robotId = id;
+    if (work === 'missions') openRobotMission();
     updateRobot();
   }
 
   function setWork(next) {
     if (fleetRun || work === next) return;
     stopPreview();
+    setMissionStartPicker(false);
     work = next;
     map.dataset.work = work;
     for (const tab of tabs) {
@@ -989,6 +1070,8 @@
     flowMessage.hidden = work !== 'flows';
     flowProgress.hidden = true;
     deleteConfirm.hidden = true;
+    deleteFlowConfirm.hidden = true;
+    if (work === 'missions') openRobotMission();
     if (work === 'flows') renderSteps();
     setPreviewButton(false);
     updateRobot();
@@ -1018,12 +1101,12 @@
         savedName = name.slice(0, 40) + ' · สำเนา ' + suffix++;
       } while (catalog.some(mission => mission.name === savedName));
     }
-    const mission = { id, name: savedName, points: structuredClone(points) };
+    const mission = { id, name: savedName, robot: robotId, points: structuredClone(points) };
     if (asCopy) catalog.push(mission);
     else catalog[catalog.findIndex(item => item.id === id)] = mission;
     if (!persist({ ...workspace, catalog }, saveStatus)) return;
     drafts.delete(id);
-    if (asCopy && !missionId) drafts.delete('');
+    if (asCopy && !missionId) drafts.delete(missionDraftKey());
     openMission(id);
     previewMission.value = id;
     saveStatus.textContent = (asCopy ? 'บันทึก Mission ใหม่แล้ว · ' : 'บันทึกทับแล้ว · ') + savedName;
@@ -1032,15 +1115,12 @@
   function deleteMission(confirm) {
     const mission = findMission(missionId);
     if (!mission) return;
-    const usedBy = workspace.flows.filter(flow => flow.steps.some(step => step.missionId === mission.id));
-    if (usedBy.length) {
-      deleteConfirm.hidden = true;
-      saveStatus.textContent = 'ยังลบไม่ได้ เพราะใช้อยู่ใน ' + usedBy.map(flow => flow.name).join(', ') +
-        ' กรุณาเปลี่ยน Mission หรือเอาขั้นที่ใช้ออกจาก System Flow ก่อน';
-      return;
-    }
+    const usedBy = workspace.flows.filter(flow => [flow, flowDrafts.get(flow.id)].some(version =>
+      version?.steps.some(step => step.missionId === mission.id)));
     if (!confirm) {
-      query('#delete-prompt').textContent = 'ลบ ' + mission.name + ' ออกจากคลังหรือไม่?';
+      const affected = usedBy.length ? ' ใช้อยู่ใน Flow ' + usedBy.map(flow => flow.name).join(', ') +
+        ' ขั้นที่เกี่ยวข้องจะต้องเลือก Mission ใหม่' : '';
+      query('#delete-prompt').textContent = 'ลบ ' + mission.name + ' ออกจากคลังหรือไม่?' + affected;
       deleteConfirm.hidden = false;
       query('#cancel-delete').focus();
       return;
@@ -1051,7 +1131,7 @@
     lastDeleted = { mission, index };
     query('#undo-delete').hidden = false;
     drafts.delete(mission.id);
-    openMission(catalog[0]?.id ?? '');
+    openRobotMission();
     saveStatus.textContent = 'ลบแล้ว · ' + mission.name;
   }
 
@@ -1067,31 +1147,103 @@
     if (!persist({ ...workspace, catalog }, saveStatus)) return;
     lastDeleted = null;
     query('#undo-delete').hidden = true;
-    openMission(mission.id);
+    if (!missionOwner(mission) || missionOwner(mission) === robotId) openMission(mission.id);
     saveStatus.textContent = 'คืน Mission แล้ว · ' + mission.name;
   }
 
-  function saveSteps(steps, message = 'บันทึก Flow แล้ว') {
-    const problem = flowProblem(steps, workspace.catalog);
+  function setMissionStartPicker(picking) {
+    pickingMissionStart = picking;
+    missionStartButton.setAttribute('aria-pressed', String(picking));
+    missionStartButton.textContent = picking ? 'ยกเลิกเลือกจุด' : 'เลือกจุดเริ่ม';
+    const hint = query('#start-pick-hint');
+    hint.hidden = !picking;
+    hint.textContent = picking ? 'แตะจุดเริ่มบนแผนที่ · ' + activeRobot().name : '';
+  }
+
+  function editSteps(steps, message = '') {
+    const problem = flowProblem(steps);
     if (problem) {
       editStatus.textContent = problem;
       renderSteps();
       return;
     }
-    const flows = workspace.flows.map(flow => flow.id === flowId ? { ...flow, steps } : flow);
-    if (persist({ ...workspace, flows }, editStatus)) {
-      resetFlowMap();
-      flowProgress.hidden = true;
-      flowMessage.textContent = '';
-      editStatus.textContent = message;
-    }
+    flowDrafts.set(flowId, { ...activeFlow(), steps });
+    resetFlowMap();
+    flowProgress.hidden = true;
+    flowMessage.textContent = '';
+    flowSaveStatus.textContent = 'มีการแก้ไขที่ยังไม่ได้บันทึก';
+    editStatus.textContent = message;
     renderSteps();
+  }
+
+  function missingMissionMessage(steps) {
+    const missing = steps.flatMap((step, index) => findMission(step.missionId) ? [] : [index + 1]);
+    return missing.length ? 'กรุณาเลือก Mission ใหม่ในขั้น ' + missing.join(', ') : '';
+  }
+
+  function selectFlow(id) {
+    flowId = id;
+    setOptions(flowSelect, workspace.flows, flowId);
+    flowSelect.disabled = !workspace.flows.length;
+    flowName.value = activeFlow().name;
+    flowSaveStatus.textContent = flowDrafts.has(flowId) ? 'มีการแก้ไขที่ยังไม่ได้บันทึก' : '';
+    deleteFlowConfirm.hidden = true;
+    resetFlowMap();
+    flowProgress.hidden = true;
+    flowMessage.textContent = '';
+    editStatus.textContent = '';
+    renderSteps();
+  }
+
+  function deleteFlow(confirm) {
+    const flow = savedFlow();
+    if (!flow) return;
+    if (!confirm) {
+      query('#delete-flow-prompt').textContent = 'ลบ Flow “' + flow.name + '” หรือไม่?';
+      deleteFlowConfirm.hidden = false;
+      query('#cancel-delete-flow').focus();
+      return;
+    }
+    const flows = workspace.flows.filter(item => item.id !== flow.id);
+    if (!persist({ ...workspace, flows }, flowSaveStatus)) return;
+    flowDrafts.delete(flow.id);
+    selectFlow(flows[0]?.id ?? '');
+    flowSaveStatus.textContent = 'ลบ Flow แล้ว · ' + flow.name;
+    (flows.length ? flowSelect : flowName).focus();
+  }
+
+  function saveFlow(asCopy) {
+    const { steps } = activeFlow();
+    const name = flowName.value.trim();
+    if (!asCopy && !savedFlow()) return;
+    const problem = flowProblem(steps) || missingMissionMessage(steps);
+    if (!name || problem) {
+      flowSaveStatus.textContent = name ? problem : 'กรุณาระบุชื่อ Flow';
+      return;
+    }
+    const taken = new Set(workspace.flows.filter(flow => asCopy || flow.id !== flowId).map(flow => flow.name));
+    if (!asCopy && taken.has(name)) {
+      flowSaveStatus.textContent = 'มี Flow ชื่อนี้แล้ว กรุณาใช้ชื่ออื่น';
+      return;
+    }
+    let savedName = name;
+    for (let suffix = 1; taken.has(savedName); suffix++) {
+      savedName = name.slice(0, 40) + ' · สำเนา ' + suffix;
+    }
+    const flow = { id: asCopy ? newId('flow') : flowId, name: savedName, steps };
+    const flows = asCopy ? [...workspace.flows, flow] :
+      workspace.flows.map(item => item.id === flowId ? flow : item);
+    if (!persist({ ...workspace, flows }, flowSaveStatus)) return;
+    flowDrafts.delete(flowId);
+    selectFlow(flow.id);
+    flowSaveStatus.textContent = (asCopy ? 'บันทึก Flow ใหม่แล้ว · ' : 'บันทึกทับแล้ว · ') + savedName;
   }
 
   function renderSteps() {
     const list = query('#flow-steps');
     const openDetails = new Set([...list.querySelectorAll('details[open]')].map(item => item.dataset.step));
     const { steps } = activeFlow();
+    const missing = missingMissionMessage(steps);
     list.replaceChildren(...steps.map((step, index) => {
       const item = document.createElement('li');
       item.className = 'flow-step';
@@ -1107,7 +1259,10 @@
         const select = document.createElement('select');
         field.append(label, select);
         select.dataset.field = key;
-        setOptions(select, options, step[key]);
+        const missingMission = key === 'missionId' && !findMission(step.missionId);
+        const choices = missingMission ? [{ id: step.missionId, name: 'กรุณาเลือก Mission ใหม่' }, ...options] : options;
+        setOptions(select, choices, step[key]);
+        if (missingMission) select.options[0].disabled = true;
         fields.append(field);
       }
       const dependencies = document.createElement('details');
@@ -1124,7 +1279,7 @@
         check.type = 'checkbox';
         check.dataset.after = other.id;
         check.checked = step.after.includes(other.id);
-        label.append(check, 'รอขั้น ' + (position + 1) + ' · ' + findMission(other.missionId).name);
+        label.append(check, 'รอขั้น ' + (position + 1) + ' · ' + (findMission(other.missionId)?.name ?? 'กรุณาเลือก Mission ใหม่'));
         dependencies.append(label);
       }
       const buttons = document.createElement('div');
@@ -1147,23 +1302,28 @@
     }));
     query('#add-step').disabled = !workspace.catalog.length;
     query('#order-sequence').disabled = steps.length < 2;
-    query('#order-parallel').disabled = steps.length < 2;
-    flowButton.disabled = !steps.length;
+    query('#overwrite-flow').disabled = !savedFlow();
+    query('#delete-flow').disabled = !savedFlow();
+    const savedMissing = missingMissionMessage(savedFlow()?.steps ?? []);
+    const missingStatus = query('#flow-missing-status');
+    missingStatus.textContent = missing || (savedMissing ? 'บันทึก Flow ก่อนจำลอง' : '');
+    missingStatus.hidden = !missingStatus.textContent;
+    flowButton.disabled = !steps.length || Boolean(missing || savedMissing);
   }
 
-  function orderedSteps(steps, parallel) {
+  function orderedSteps(steps) {
     return steps.map((step, index) => ({
-      ...step, after: index ? [steps[parallel ? 0 : index - 1].id] : []
+      ...step, after: index ? [steps[index - 1].id] : []
     }));
   }
 
-  function matchesOrder(steps, parallel) {
-    return orderedSteps(steps, parallel).every((step, index) =>
+  function matchesOrder(steps) {
+    return orderedSteps(steps).every((step, index) =>
       step.after.length === steps[index].after.length && step.after[0] === steps[index].after[0]);
   }
 
-  function applyOrder(parallel) {
-    saveSteps(orderedSteps(activeFlow().steps, parallel));
+  function applyOrder() {
+    editSteps(orderedSteps(activeFlow().steps));
   }
 
   function robotMarker(robot, interactive = false) {
@@ -1281,15 +1441,16 @@
       return;
     }
     const { steps } = activeFlow();
-    const problem = flowProblem(steps, workspace.catalog);
-    const missions = steps.map(({ missionId, ...step }) => {
-      const mission = findMission(missionId);
-      return { ...step, name: mission.name, points: mission.points };
-    });
+    const problem = flowProblem(steps) || missingMissionMessage(steps);
+    renderSteps();
     if (problem) {
       flowMessage.textContent = problem;
       return;
     }
+    const missions = steps.map(({ missionId, ...step }) => {
+      const mission = findMission(missionId);
+      return { ...step, name: mission.name, points: mission.points };
+    });
     stopPreview();
     map.dataset.flow = 'true';
     flowProgress.replaceChildren();
@@ -1358,16 +1519,20 @@
     openMission(missionSelect.value);
   });
   missionName.addEventListener('input', () => {
-    drafts.get(missionId).name = missionName.value;
+    drafts.get(missionDraftKey()).name = missionName.value;
     deleteConfirm.hidden = true;
   });
+  missionRobot.addEventListener('change', () => {
+    saveStatus.textContent = '';
+    selectRobot(missionRobot.value);
+  });
+  missionStartButton.addEventListener('click', () => {
+    setMissionStartPicker(!pickingMissionStart);
+    if (pickingMissionStart && matchMedia('(max-width:700px)').matches) setSheet(false);
+  });
   query('#blank-mission').addEventListener('click', () => {
-    if (!drafts.has('')) {
-      const robot = activeRobot();
-      drafts.set('', { name: '', points: [parkingPoint(robot)] });
-    }
-    saveStatus.textContent = 'คลิกบนผังเพื่อวางจุดแรกถัดจากจุดเริ่ม หรือปรับตำแหน่งจุดเริ่มได้';
     openMission('');
+    saveStatus.textContent = 'เลือกจุดเริ่ม แล้วคลิกบนแผนที่เพื่อวางจุดถัดไป';
     missionName.focus();
   });
   query('#save-mission').addEventListener('click', () => saveMission(false));
@@ -1379,21 +1544,25 @@
     deleteConfirm.hidden = true;
     query('#delete-mission').focus();
   });
-  flowSelect.addEventListener('change', () => {
-    flowId = flowSelect.value;
-    resetFlowMap();
-    flowProgress.hidden = true;
-    flowMessage.textContent = '';
-    editStatus.textContent = '';
-    renderSteps();
+  flowName.addEventListener('input', () => {
+    flowDrafts.set(flowId, { ...activeFlow(), name: flowName.value });
+    flowSaveStatus.textContent = 'มีการแก้ไขที่ยังไม่ได้บันทึก';
   });
-  query('#order-sequence').addEventListener('click', () => applyOrder(false));
-  query('#order-parallel').addEventListener('click', () => applyOrder(true));
+  query('#overwrite-flow').addEventListener('click', () => saveFlow(false));
+  query('#copy-flow').addEventListener('click', () => saveFlow(true));
+  flowSelect.addEventListener('change', () => selectFlow(flowSelect.value));
+  query('#delete-flow').addEventListener('click', () => deleteFlow(false));
+  query('#confirm-delete-flow').addEventListener('click', () => deleteFlow(true));
+  query('#cancel-delete-flow').addEventListener('click', () => {
+    deleteFlowConfirm.hidden = true;
+    query('#delete-flow').focus();
+  });
+  query('#order-sequence').addEventListener('click', applyOrder);
   query('#add-step').addEventListener('click', () => {
     const { steps } = activeFlow();
     const mission = findMission(missionId) ?? workspace.catalog[0];
     if (!mission) return;
-    saveSteps([...steps, { id: newId('step'), missionId: mission.id, robot: robotId,
+    editSteps([...steps, { id: newId('step'), missionId: mission.id, robot: robotId,
       after: steps.length ? [steps.at(-1).id] : [] }]);
     query('#flow-steps li:last-child select')?.focus();
   });
@@ -1411,7 +1580,7 @@
     else return;
     const next = steps.slice();
     next[index] = updated;
-    saveSteps(next);
+    editSteps(next);
     const selector = control.dataset.field ? '[data-field="' + control.dataset.field + '"]'
       : '[data-after="' + CSS.escape(control.dataset.after) + '"]';
     query('#flow-steps li[data-step="' + CSS.escape(step.id) + '"] ' + selector)?.focus();
@@ -1426,22 +1595,21 @@
     if (action === 'remove') {
       const next = steps.filter(step => step.id !== id)
         .map(step => ({ ...step, after: step.after.filter(dependency => dependency !== id) }));
-      saveSteps(next, 'เอาขั้นออกแล้ว และอัปเดตเงื่อนไขที่รอขั้นนี้');
+      editSteps(next, 'เอาขั้นออกแล้ว และอัปเดตเงื่อนไขที่รอขั้นนี้');
       query('#add-step').focus();
     } else {
       const next = steps.slice();
       const destination = index + (action === 'up' ? -1 : 1);
       [next[index], next[destination]] = [next[destination], next[index]];
-      if (matchesOrder(steps, false)) saveSteps(orderedSteps(next, false), 'เปลี่ยนลำดับการวิ่งแล้ว');
-      else if (matchesOrder(steps, true)) saveSteps(orderedSteps(next, true), 'เปลี่ยนขั้นเริ่มต้นของ Flow แล้ว');
-      else saveSteps(next, 'จัดรายการแล้ว เงื่อนไขที่ตั้งเองยังอ้างถึงขั้นเดิม');
+      if (matchesOrder(steps)) editSteps(orderedSteps(next), 'เปลี่ยนลำดับการวิ่งแล้ว');
+      else editSteps(next, 'จัดรายการแล้ว เงื่อนไขที่ตั้งเองยังอ้างถึงขั้นเดิม');
       const moved = query('#flow-steps li[data-step="' + CSS.escape(id) + '"]');
       moved.querySelector('button[data-action="' + action + '"]:enabled')?.focus();
     }
   });
   flowButton.addEventListener('click', runFlow);
-  setOptions(flowSelect, workspace.flows, flowId);
-  openMission(workspace.catalog[0]?.id ?? '');
+  selectFlow(flowId);
+  openRobotMission();
   work = '';
   setWork('amr');
   setSheet(false);
