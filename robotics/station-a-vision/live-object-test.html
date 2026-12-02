@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="th">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ทดสอบกรอบตรวจจับวัตถุ | ทดสอบ RealSense · สถานี A</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf1f5;color:#182338;font:16px/1.6 system-ui,sans-serif}
+main{width:min(100% - 32px,900px);margin:36px auto}section{background:#fff;border:1px solid #d9e2ea;border-radius:20px;padding:clamp(16px,4vw,28px);margin-bottom:16px}
+h1,h2,p,dl{margin:0}h1{font-size:clamp(1.5rem,5vw,2rem)}h2{font-size:1.15rem;margin-bottom:10px}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0}
+button{border:0;border-radius:10px;padding:9px 15px;background:#174ea6;color:#fff;font:inherit;cursor:pointer}
+button.secondary{background:#e8eef6;color:#163251}button:disabled{opacity:.45;cursor:default}
+video{display:block;background:#132136;width:100%;aspect-ratio:16/9;object-fit:contain;border-radius:12px}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px}dd{margin:0;overflow-wrap:anywhere}dt{font-weight:600}
+#status{font-weight:650}#status[data-state=ok]{color:#11663e}#status[data-state=error]{color:#a12625}
+small{display:block;color:#4b5d73;margin-top:10px}@media(max-width:480px){main{margin-top:16px}dl{grid-template-columns:1fr;gap:0}dd{margin-bottom:8px}}
+
+#camera-view{position:relative;width:100%;background:#132136;border-radius:12px;overflow:hidden}
+#camera-view video{aspect-ratio:auto;height:auto;border-radius:0}
+#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#vision-status{font-weight:650}
+.object-records{display:flex;flex-wrap:wrap;gap:12px 18px;margin-top:14px}
+.object-records figure{margin:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.object-records img{display:block;width:104px;height:68px;object-fit:contain;background:#edf1f5;border-radius:8px}
+.object-records img[hidden]{display:none}
+</style></head><body><main>
+<section><h1>ทดสอบตรวจจับวัตถุ RealSense · สถานี A</h1><p id="status" role="status">ยังไม่ได้เปิดกล้อง</p>
+<div class="controls"><button id="start">เริ่มทดสอบกล้อง RGB</button><button id="stop" class="secondary" disabled>หยุดกล้อง</button></div>
+<div id="camera-view"><video id="video" autoplay muted playsinline aria-label="ภาพสดจาก RealSense RGB"></video><canvas id="overlay" aria-hidden="true"></canvas></div>
+<div class="controls"><button id="reference" disabled>บันทึกภาพโต๊ะเปล่า</button></div>
+<p id="vision-status" role="status">รอเปิดกล้อง</p>
+<div class="object-records" aria-label="บันทึกวัตถุ">
+  <figure><button id="record-phone" disabled>บันทึกมือถือ</button><img id="saved-phone" alt="ภาพมือถือที่บันทึกไว้" hidden></figure>
+  <figure><button id="record-box" disabled>บันทึกกล่อง</button><img id="saved-box" alt="ภาพกล่องที่บันทึกไว้" hidden></figure>
+</div>
+<small id="record-status" role="status">วางชิ้นที่ยังไม่ได้ตั้งชื่อทีละชิ้น แล้วกดปุ่มบันทึกตามชื่อวัตถุ</small>
+<small>จัดกล้องให้อยู่นิ่ง เอาวัตถุออกจากกรอบสีฟ้า แล้วบันทึกภาพโต๊ะเปล่า จากนั้นวางวัตถุ เลื่อน และยกออกจากกรอบ ระบบตรวจจับวัตถุที่เปลี่ยนจากภาพอ้างอิง</small>
+<small>เปิดหน้านี้บนคอมที่เสียบกล้อง USB ภาพแสดงในเบราว์เซอร์บนเครื่องนี้</small></section>
+<section><h2>ข้อมูลอุปกรณ์และผลทดสอบ</h2><dl>
+<dt>อุปกรณ์</dt><dd>Intel RealSense D435i</dd><dt>หมายเลขเครื่องล่าสุดที่ตรวจใน Windows</dt><dd><code>043323050394</code></dd>
+<dt>USB VID / PID</dt><dd><code>8086:0B3A</code></dd>
+<dt>พอร์ต USB ที่ตรวจพบ</dt><dd><code>Port_#0014.Hub_#0002</code></dd>
+<dt>อินเทอร์เฟซ</dt><dd>RGB <code>MI_03</code> · Depth <code>MI_00</code> (หน้านี้ทดสอบ RGB)</dd>
+<dt>ช่องทางภาพ</dt><dd>USB → Windows Camera → Browser</dd>
+<dt>ภาพที่รับได้</dt><dd id="format">รอทดสอบ</dd>
+<dt>ผลสดล่าสุดในเบราว์เซอร์</dt><dd id="last">ยังไม่มีผลที่บันทึก</dd>
+<dt>ความสูงกล้อง</dt><dd>รอวัดที่สถานี A</dd>
+</dl></section><section id="camera-test-records" aria-labelledby="record-title"><h2 id="record-title">ผลทดสอบแยกตามหมายเลขเครื่อง</h2><dl><dt>ตัวที่ 1 · 043323052370</dt><dd>ผ่าน RGB · 1280 × 720 · 30 fps · 26 พ.ย. 2569 16:16:20 น.</dd><dt>ตัวที่ 2 · 043323050394</dt><dd>ผ่าน RGB · 1280 × 720 · 30 fps · 26 พ.ย. 2569 16:22:32 น.</dd></dl><small>fps เป็นค่าที่สตรีมรายงาน ทั้งสองตัวใช้ USB Port_#0014.Hub_#0002 ทีละตัว ผลสดด้านบนใช้กล้อง RealSense RGB ที่เชื่อมต่อ ส่วนหมายเลขเครื่องในบันทึกยืนยันจาก Windows ขณะทดสอบ</small></section></main>
+<script>
+const video = document.getElementById('video');
+const status = document.getElementById('status');
+const start = document.getElementById('start');
+const stop = document.getElementById('stop');
+const format = document.getElementById('format');
+const last = document.getElementById('last');
+const storageKey = 'station-a-realsense-rgb-last-live-result';
+let stream;
+let timer;
+let frameWatch;
+let generation = 0;
+
+function setStatus(text, state = '') {
+  status.textContent = text;
+  status.dataset.state = state;
+}
+
+function releaseTracks() {
+  ++generation;
+  clearTimeout(timer);
+  clearInterval(frameWatch);
+  if (stream) stream.getTracks().forEach(track => track.stop());
+  stream = null;
+  video.srcObject = null;
+  resetVision();
+  start.disabled = false;
+  stop.disabled = true;
+}
+
+function showLast(result) {
+  last.textContent = new Date(result.at).toLocaleString('th-TH') + ' · ' + result.format;
+}
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey));
+  if (saved && saved.at && saved.format) showLast(saved);
+} catch {}
+
+function realSenseRgb(devices) {
+  return devices.find(device => device.kind === 'videoinput'
+    && /realsense|d435i/i.test(device.label) && /rgb|color/i.test(device.label));
+}
+
+start.addEventListener('click', async () => {
+  const run = ++generation;
+  start.disabled = true;
+  setStatus('กำลังเปิดกล้อง RealSense RGB…');
+  format.textContent = 'รอภาพจริง';
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera access unavailable. Open this file in Edge or Chrome on the PC with the USB camera.');
+    let camera = realSenseRgb(await navigator.mediaDevices.enumerateDevices());
+    if (!camera) {
+      const permissionStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      try {
+        camera = realSenseRgb(await navigator.mediaDevices.enumerateDevices());
+      } finally {
+        permissionStream.getTracks().forEach(track => track.stop());
+      }
+    }
+    if (!camera) throw new Error('เบราว์เซอร์ไม่พบ RealSense RGB');
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { deviceId: { exact: camera.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+      audio: false,
+    });
+    const track = stream.getVideoTracks()[0];
+    if (!/realsense|d435i/i.test(track.label) || !/rgb|color/i.test(track.label)) throw new Error('อุปกรณ์ที่เปิดไม่ใช่ RealSense RGB');
+    track.addEventListener('ended', () => {
+      if (run !== generation) return;
+      releaseTracks();
+      setStatus('กล้องหยุดส่งภาพหรือหลุดการเชื่อมต่อ', 'error');
+    });
+    video.srcObject = stream;
+    stop.disabled = false;
+    await video.play();
+    if (run !== generation) return;
+
+    const initialTime = video.currentTime;
+    frameWatch = setInterval(() => {
+      if (run !== generation || !video.videoWidth || video.currentTime <= initialTime + 0.1) return;
+      clearInterval(frameWatch);
+      clearTimeout(timer);
+      const fps = track.getSettings().frameRate;
+      const detail = video.videoWidth + ' × ' + video.videoHeight + (fps ? ' · ' + Math.round(fps * 10) / 10 + ' fps (ค่าของสตรีม)' : '');
+      format.textContent = detail;
+      startVision();
+      setStatus('ผ่าน · ได้รับภาพสดจาก RealSense RGB', 'ok');
+      const result = { at: new Date().toISOString(), format: detail };
+      showLast(result);
+      try { localStorage.setItem(storageKey, JSON.stringify(result)); } catch {}
+    }, 150);
+    timer = setTimeout(() => {
+      if (run !== generation) return;
+      releaseTracks();
+      setStatus('เปิดกล้องแล้วแต่ยังไม่ได้รับภาพ', 'error');
+    }, 10000);
+  } catch (error) {
+    if (run !== generation) return;
+    releaseTracks();
+    const detail = {
+      NotAllowedError: 'ยังไม่ได้อนุญาตให้เบราว์เซอร์ใช้กล้อง',
+      NotReadableError: 'เปิดกล้องไม่ได้ ลองปิดโปรแกรมอื่นที่กำลังใช้กล้อง',
+      NotFoundError: 'เบราว์เซอร์ไม่พบกล้อง',
+    }[error.name] || error.message;
+    setStatus(detail, 'error');
+  }
+});
+stop.addEventListener('click', () => {
+  releaseTracks();
+  setStatus('หยุดกล้องแล้ว');
+});
+window.addEventListener('pagehide', releaseTracks);
+
+// Downsample the live frame before comparing it with the empty reference.
+const referenceButton = document.getElementById('reference');
+const visionStatus = document.getElementById('vision-status');
+const overlay = document.getElementById('overlay');
+const overlayContext = overlay.getContext('2d');
+const sample = document.createElement('canvas');
+const sampleContext = sample.getContext('2d', {willReadFrequently: true});
+let visionTimer;
+let referenceFrame;
+const maxTracks = 2;
+let activeTracks = [];
+let visibleTracks = [];
+let pendingBoxes = [];
+let nextTrackId = 1;
+let zone;
+let lastFrameTime;
+let lastFrameAt;
+const recordStatus = document.getElementById('record-status');
+const objectRecords = [
+  {key: 'phone', name: 'มือถือ'},
+  {key: 'box', name: 'กล่อง'},
+];
+for (const record of objectRecords) {
+  record.button = document.getElementById('record-' + record.key);
+  record.image = document.getElementById('saved-' + record.key);
+  record.storageKey = 'station-a-object-snapshot-' + record.key;
+  try {
+    const saved = localStorage.getItem(record.storageKey);
+    if (saved?.startsWith('data:image/jpeg;base64,')) showRecordedObject(record, saved);
+  } catch {}
+  record.button.addEventListener('click', () => recordObject(record));
+}
+
+function showRecordedObject(record, image) {
+  record.image.src = image;
+  record.image.hidden = false;
+}
+
+function targetForRecord(record) {
+  const assigned = activeTracks.find(track => track.kind === record.key);
+  if (assigned) return visibleTracks.includes(assigned) ? assigned : undefined;
+  const unnamed = visibleTracks.filter(track => !track.kind);
+  return unnamed.length === 1 ? unnamed[0] : undefined;
+}
+
+function updateRecordButtons() {
+  for (const record of objectRecords) record.button.disabled = !targetForRecord(record);
+}
+
+function recordObject(record) {
+  const target = targetForRecord(record);
+  if (!target) return;
+  const {x, y, width, height} = target.box;
+  const crop = document.createElement('canvas');
+  crop.width = width;
+  crop.height = height;
+  crop.getContext('2d').drawImage(sample, zone.x + x, zone.y + y, width, height, 0, 0, width, height);
+  const image = crop.toDataURL('image/jpeg', 0.85);
+  try {
+    localStorage.setItem(record.storageKey, image);
+  } catch {
+    recordStatus.textContent = 'เบราว์เซอร์บันทึกภาพไม่ได้';
+    return;
+  }
+  target.kind = record.key;
+  showRecordedObject(record, image);
+  recordStatus.textContent = 'บันทึกภาพ' + record.name + 'แล้ว';
+  updateRecordButtons();
+  drawVision(visibleTracks);
+}
+
+function findForeground(reference, current, width, height) {
+  const pixelCount = width * height;
+  const changed = new Uint8Array(pixelCount);
+  const queue = new Int32Array(pixelCount);
+  for (let index = 0; index < pixelCount; index++) {
+    const offset = index * 4;
+    const red = reference[offset];
+    const green = reference[offset + 1];
+    const blue = reference[offset + 2];
+    const liveRed = current[offset];
+    const liveGreen = current[offset + 1];
+    const liveBlue = current[offset + 2];
+    const difference = Math.max(Math.abs(red - liveRed), Math.abs(green - liveGreen), Math.abs(blue - liveBlue));
+    if (difference < 32) continue;
+
+    const background = red + green + blue;
+    const live = liveRed + liveGreen + liveBlue;
+    // Model shadows as dimming and glare as the background blending toward white.
+    const dimming = live < background;
+    const scale = dimming ? live / background : (765 - live) / Math.max(1, 765 - background);
+    const shift = dimming ? 0 : 255 * (1 - scale);
+    const colorChange = Math.max(
+      Math.abs(liveRed - (red * scale + shift)),
+      Math.abs(liveGreen - (green * scale + shift)),
+      Math.abs(liveBlue - (blue * scale + shift))
+    );
+    const stronglyDarker = live <= background * 0.55 && background - live >= 96;
+    changed[index] = colorChange >= 20 || stronglyDarker ? 1 : 0;
+  }
+
+  // Keep solid foreground and break narrow connections to stray pixels.
+  const mask = new Uint8Array(pixelCount);
+  for (let y = 0; y < height; y++) {
+    const top = Math.max(0, y - 1);
+    const bottom = Math.min(height - 1, y + 1);
+    for (let x = 0; x < width; x++) {
+      if (!changed[y * width + x]) continue;
+      const left = Math.max(0, x - 1);
+      const right = Math.min(width - 1, x + 1);
+      let solid = true;
+      for (let row = top; row <= bottom && solid; row++) {
+        for (let col = left; col <= right; col++) solid = solid && Boolean(changed[row * width + col]);
+      }
+      if (!solid) continue;
+      for (let row = top; row <= bottom; row++) mask.fill(1, row * width + left, row * width + right + 1);
+    }
+  }
+
+  const regions = [];
+  const minArea = Math.ceil(pixelCount * 0.018);
+  for (let i = 0; i < pixelCount; i++) {
+    if (!mask[i]) continue;
+    let end = 1;
+    let left = i % width;
+    let right = left;
+    let top = Math.floor(i / width);
+    let bottom = top;
+    mask[i] = 0;
+    queue[0] = i;
+    for (let start = 0; start < end; start++) {
+      const index = queue[start];
+      const x = index % width;
+      const y = Math.floor(index / width);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+      for (let ny = Math.max(0, y - 1); ny <= Math.min(height - 1, y + 1); ny++) {
+        for (let nx = Math.max(0, x - 1); nx <= Math.min(width - 1, x + 1); nx++) {
+          const neighbor = ny * width + nx;
+          if (!mask[neighbor]) continue;
+          mask[neighbor] = 0;
+          queue[end++] = neighbor;
+        }
+      }
+    }
+    if (end >= minArea) {
+      regions.push({x: left, y: top, width: right - left + 1, height: bottom - top + 1, area: end});
+    }
+  }
+  return regions;
+}
+
+function centerDistance(first, second) {
+  return Math.hypot(first.x + first.width / 2 - second.x - second.width / 2,
+    first.y + first.height / 2 - second.y - second.height / 2);
+}
+
+function matchCost(track, box, now) {
+  if (!track) return box ? Infinity : 0;
+  if (!box) return 2;
+  const previous = track.box;
+  const limit = Math.max(24, 0.75 * Math.max(previous.width, previous.height));
+  const distance = centerDistance(previous, box);
+  if (distance > limit) return Infinity;
+  const elapsed = Math.min(now - track.lastSeen, 160);
+  const predicted = {...previous, x: previous.x + track.vx * elapsed, y: previous.y + track.vy * elapsed};
+  return Math.min(0.99, (0.65 * centerDistance(predicted, box) + 0.35 * distance) / limit);
+}
+
+function coversCenter(region, box) {
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  return x >= region.x && x < region.x + region.width && y >= region.y && y < region.y + region.height;
+}
+
+function advanceTracks(regions, now) {
+  activeTracks = activeTracks.filter(track => track.missedSince === null || now - track.missedSince < 1500);
+  const candidates = regions.filter(region => activeTracks.length < 2 ||
+    !activeTracks.every(track => region.area > track.box.area * 1.25 && coversCenter(region, track.box)));
+  const [first, second] = activeTracks;
+  const choices = [null, ...candidates];
+  let pair = [null, null];
+  let bestCost = Infinity;
+  // Match both IDs together so they cannot claim the same foreground region.
+  for (const firstChoice of first ? choices : [null]) {
+    for (const secondChoice of second ? choices : [null]) {
+      if (firstChoice && firstChoice === secondChoice) continue;
+      const cost = matchCost(first, firstChoice, now) + matchCost(second, secondChoice, now);
+      if (cost < bestCost) {
+        bestCost = cost;
+        pair = [firstChoice, secondChoice];
+      }
+    }
+  }
+  const recoveringSingle = first && !second && !pair[0] && candidates.length === 1;
+  if (recoveringSingle && now - first.lastSeen >= 400) {
+    pair[0] = candidates[0];
+  }
+
+  activeTracks.forEach((track, index) => {
+    const box = pair[index];
+    if (!box) {
+      track.missedSince ??= now;
+      return;
+    }
+    const elapsed = Math.max(1, now - track.lastSeen);
+    track.vx = (box.x + box.width / 2 - track.box.x - track.box.width / 2) / elapsed;
+    track.vy = (box.y + box.height / 2 - track.box.y - track.box.height / 2) / elapsed;
+    track.box = box;
+    track.lastSeen = now;
+    track.missedSince = null;
+  });
+
+  const nextPending = [];
+  const unmatched = recoveringSingle ? [] : candidates.filter(box => !pair.includes(box)).sort((a, b) => b.area - a.area);
+  for (const box of unmatched) {
+    if (activeTracks.length >= maxTracks) break;
+    const previousIndex = pendingBoxes.findIndex(previous => centerDistance(previous, box) <= 24);
+    if (previousIndex < 0) {
+      nextPending.push(box);
+      continue;
+    }
+    pendingBoxes.splice(previousIndex, 1);
+    activeTracks.push({id: nextTrackId++, box, lastSeen: now, missedSince: null, vx: 0, vy: 0});
+  }
+  pendingBoxes = nextPending;
+  return activeTracks.filter(track => track.missedSince === null);
+}
+
+function objectLabel(track) {
+  const id = String(track.id).padStart(2, '0');
+  const record = objectRecords.find(candidate => candidate.key === track.kind);
+  return record ? record.name + ' #' + id : 'Object #' + id;
+}
+
+function drawVision(tracks = []) {
+  overlayContext.clearRect(0, 0, overlay.width, overlay.height);
+  overlayContext.lineWidth = 2;
+  overlayContext.strokeStyle = '#38bdf8';
+  overlayContext.setLineDash([7, 5]);
+  overlayContext.strokeRect(zone.x, zone.y, zone.width, zone.height);
+  overlayContext.setLineDash([]);
+  for (const track of tracks) {
+    const {box, id} = track;
+    const left = zone.x + box.x;
+    const top = zone.y + box.y;
+    overlayContext.lineWidth = 3;
+    const color = id % 2 ? '#4ade80' : '#fbbf24';
+    overlayContext.strokeStyle = color;
+    overlayContext.strokeRect(left, top, box.width, box.height);
+    const label = objectLabel(track);
+    overlayContext.font = 'bold 11px system-ui';
+    const labelWidth = overlayContext.measureText(label).width + 10;
+    const labelLeft = Math.min(left, overlay.width - labelWidth);
+    const labelTop = Math.max(0, top - 16);
+    overlayContext.fillStyle = color;
+    overlayContext.fillRect(labelLeft, labelTop, labelWidth, 16);
+    overlayContext.fillStyle = '#132136';
+    overlayContext.fillText(label, labelLeft + 5, labelTop + 12);
+  }
+}
+
+function readZone() {
+  sampleContext.drawImage(video, 0, 0, sample.width, sample.height);
+  return sampleContext.getImageData(zone.x, zone.y, zone.width, zone.height).data;
+}
+
+function updateVision() {
+  if (video.currentTime === lastFrameTime) {
+    if (performance.now() - lastFrameAt > 1500) {
+      referenceButton.disabled = true;
+      visibleTracks = [];
+      updateRecordButtons();
+      drawVision();
+      visionStatus.textContent = 'รอภาพสดจากกล้อง';
+    }
+    return;
+  }
+  lastFrameTime = video.currentTime;
+  lastFrameAt = performance.now();
+  referenceButton.disabled = false;
+  if (!referenceFrame) {
+    visionStatus.textContent = 'วางโต๊ะให้โล่ง แล้วกดบันทึกภาพโต๊ะเปล่า';
+    return;
+  }
+  const regions = findForeground(referenceFrame, readZone(), zone.width, zone.height);
+  visibleTracks = advanceTracks(regions, lastFrameAt);
+  updateRecordButtons();
+  drawVision(visibleTracks);
+  const message = visibleTracks.length ? 'กำลังติดตาม ' + visibleTracks.map(objectLabel).join(' และ ')
+    : activeTracks.length ? 'วัตถุหลุดจากกรอบชั่วคราว' : 'ไม่พบวัตถุในโซน';
+  if (visionStatus.textContent !== message) visionStatus.textContent = message;
+}
+
+function startVision() {
+  sample.width = 320;
+  sample.height = Math.round(320 * video.videoHeight / video.videoWidth);
+  overlay.width = sample.width;
+  overlay.height = sample.height;
+  zone = {x: Math.round(sample.width * 0.23), y: Math.round(sample.height * 0.24),
+    width: Math.round(sample.width * 0.54), height: Math.round(sample.height * 0.63)};
+  lastFrameTime = -1;
+  lastFrameAt = performance.now();
+  drawVision();
+  updateVision();
+  visionTimer = setInterval(updateVision, 100);
+}
+
+function resetVision() {
+  clearInterval(visionTimer);
+  referenceFrame = null;
+  activeTracks = [];
+  visibleTracks = [];
+  pendingBoxes = [];
+  nextTrackId = 1;
+  updateRecordButtons();
+  referenceButton.disabled = true;
+  overlayContext.clearRect(0, 0, overlay.width, overlay.height);
+  visionStatus.textContent = 'รอเปิดกล้อง';
+}
+
+referenceButton.addEventListener('click', () => {
+  referenceFrame = readZone();
+  activeTracks = [];
+  visibleTracks = [];
+  pendingBoxes = [];
+  nextTrackId = 1;
+  updateRecordButtons();
+  drawVision();
+  visionStatus.textContent = 'ไม่พบวัตถุในโซน';
+});
+</script></body></html>
