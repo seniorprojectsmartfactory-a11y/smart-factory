@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>จัดการบัญชี MiR</title>
+<style>
+  :root{color-scheme:dark;background:#101924;color:#eef4fb;font:16px/1.6 "Segoe UI",Tahoma,sans-serif}
+  *{box-sizing:border-box}body{margin:0}main{max-width:1020px;margin:auto;padding:clamp(20px,5vw,60px)}
+  a{color:#96dfff}h1{font-size:clamp(1.65rem,5vw,2.65rem);line-height:1.2;margin:14px 0 6px}
+  h2{font-size:1.15rem;margin:0 0 12px}p{margin:0 0 12px}.help{color:#b7c9db}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,.75fr);gap:18px;margin-top:24px}
+  section{background:#172433;border:1px solid #30455b;border-radius:14px;padding:20px;min-width:0}
+  label{display:block;margin:10px 0 4px}input,select,button{font:inherit;border-radius:8px;border:1px solid #435d76;padding:9px 12px;color:inherit;background:#223449}
+  input,select{width:100%}button{cursor:pointer}button:disabled{opacity:.55;cursor:wait}
+  button.primary{margin-top:14px;background:#96dfff;color:#122439;border-color:#96dfff;font-weight:700}
+  :focus-visible{outline:2px solid #96dfff;outline-offset:3px}
+  #result{margin-top:12px;overflow-wrap:anywhere}#result[data-error=true]{color:#ffb7a8}
+  ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}li button{text-align:left;width:100%}
+  @media(max-width:650px){.layout{grid-template-columns:1fr}}
+</style>
+<main>
+  <h1>จัดการบัญชี MiR</h1>
+  <p class="help">บันทึกบัญชีแยกตาม IP ของรถ ข้อมูลยืนยันตัวตนจะเข้ารหัสไว้ในเครื่อง Lab</p>
+  <div class="layout">
+    <section>
+      <h2>เพิ่มหรือเปลี่ยนบัญชี</h2>
+      <form id="editor" method="post" autocomplete="off">
+        <label for="ip">IP ของ MiR</label>
+        <input id="ip" inputmode="decimal" placeholder="192.0.2.105" maxlength="15" required>
+        <label for="mode">วิธียืนยันตัวตน</label>
+        <select id="mode"><option value="password">ชื่อผู้ใช้และรหัสผ่าน</option><option value="header">ค่า Authorization จาก MiR</option></select>
+        <div id="user-field">
+          <label for="username">ชื่อผู้ใช้ MiR</label>
+          <input id="username" maxlength="128" spellcheck="false" required>
+        </div>
+        <label id="secret-label" for="secret">รหัสผ่าน MiR</label>
+        <input id="secret" type="password" autocomplete="new-password" maxlength="1024" required>
+        <button id="save" class="primary">ตรวจและบันทึกบัญชี</button>
+      </form>
+      <p id="result" role="status" aria-live="polite"></p>
+      <p class="help">เปลี่ยนบัญชี .105 แล้วให้เปิดเซิร์ฟเวอร์ Route Lab ใหม่เพื่อใช้ข้อมูลล่าสุด</p>
+    </section>
+    <section>
+      <h2>รถที่บันทึกบัญชีไว้</h2>
+      <p id="list-status" class="help" role="status">กำลังอ่านรายการ</p>
+      <ul id="robots"></ul>
+    </section>
+  </div>
+</main>
+<script>
+  const field = id => document.getElementById(id);
+  const form = field('editor');
+  const ip = field('ip');
+  const mode = field('mode');
+  const username = field('username');
+  const secret = field('secret');
+  const result = field('result');
+  const save = field('save');
+
+  mode.addEventListener('change', () => {
+    const header = mode.value === 'header';
+    field('user-field').hidden = header;
+    username.required = !header;
+    field('secret-label').textContent = header ? 'ค่า Authorization (รวม Basic)' : 'รหัสผ่าน MiR';
+    secret.value = '';
+  });
+
+  async function loadRobots() {
+    const list = field('robots');
+    const status = field('list-status');
+    try {
+      const response = await fetch('/api/credentials', { cache: 'no-store' });
+      if (!response.ok) throw new Error('List unavailable');
+      const { robots } = await response.json();
+      list.replaceChildren();
+      for (const address of robots) {
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = address;
+        button.addEventListener('click', () => {
+          ip.value = address;
+          username.value = '';
+          secret.value = '';
+          (mode.value === 'header' ? secret : username).focus();
+        });
+        item.append(button);
+        list.append(item);
+      }
+      status.textContent = robots.length ? 'เลือก IP เพื่อเปลี่ยนบัญชีของรถคันนั้น' : 'ยังไม่มีบัญชีที่บันทึก';
+    } catch {
+      status.textContent = 'โหลดรายการบัญชีไม่ได้';
+      window.alert(status.textContent);
+    }
+  }
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (save.disabled) return;
+    save.disabled = true;
+    result.dataset.error = 'false';
+    result.textContent = 'กำลังตรวจบัญชีกับ MiR';
+    const payload = JSON.stringify({
+      ip: ip.value.trim(), username: username.value, mode: mode.value,
+      secret: mode.value === 'header' ? secret.value.trim().replace(/^Authorization:\s*/i, '') : secret.value,
+    });
+    secret.value = '';
+    try {
+      const response = await fetch('/api/credentials', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload,
+        signal: AbortSignal.timeout(18000),
+      });
+      const { message } = await response.json();
+      result.dataset.error = String(!response.ok);
+      result.textContent = message + ' (ติดต่อ MiR ผ่าน HTTP พอร์ต 80)';
+      if (!response.ok) window.alert(result.textContent);
+      if (response.ok) await loadRobots();
+    } catch {
+      result.dataset.error = 'true';
+      result.textContent = 'ยังยืนยันผลการบันทึกไม่ได้ กรุณาตรวจรายการแล้วลองใหม่';
+      window.alert(result.textContent);
+    } finally {
+      save.disabled = false;
+    }
+  });
+  loadRobots();
+</script>
+</html>

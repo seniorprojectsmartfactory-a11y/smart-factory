@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AMR Joystick Test</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;background:#101c21;color:#e9f5f2;font:16px system-ui,sans-serif}
+  main{max-width:1250px;margin:auto;padding:24px} h1,h2,p{margin:0 0 12px}
+  header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
+  a{color:#98f4ce} .layout{display:grid;grid-template-columns:1fr minmax(280px,340px);gap:16px}
+  section,article{background:#17292e;border:1px solid #375056;border-radius:14px;padding:16px}
+  .map{width:100%;height:clamp(260px,55vh,580px);background:#ecf4f2;border-radius:8px}
+  [hidden]{display:none!important} .card{margin-bottom:10px}.card p:last-child{margin-bottom:0}
+  .muted{color:#b5cecc} legend{padding:0 6px}.tag{color:#a5f2d4}
+  .joystick{border-top:1px solid #375056;margin-top:12px;padding-top:12px}
+  .joystick h3{margin:0 0 8px}
+  #joystick-pad{position:relative;width:min(100%,168px);aspect-ratio:1;margin:12px auto;border:1px solid #57817b;
+    border-radius:50%;background:#102226;touch-action:none;user-select:none;cursor:grab;display:grid;place-items:center}
+  #joystick-pad:focus-visible{outline:2px solid #98f4ce;outline-offset:4px}
+  #joystick-pad::before,#joystick-pad::after{content:"";position:absolute;background:#41625f;pointer-events:none}
+  #joystick-pad::before{width:74%;height:1px} #joystick-pad::after{height:74%;width:1px}
+  #joystick-knob{width:31%;aspect-ratio:1;border-radius:50%;background:#9becd3;border:2px solid #d6f8ee;
+    box-shadow:0 4px 12px #091619;z-index:1;pointer-events:none}
+  #joystick-values{display:block;text-align:center;font-variant-numeric:tabular-nums}
+  @media(max-width:780px){.layout{grid-template-columns:1fr}}
+</style>
+<main>
+  <header><h1>AMR Joystick Test</h1><p class="tag">ตำแหน่งจริง · Joystick จำลอง</p></header>
+  <div class="layout">
+    <section>
+      <h2>ผังชั้น 9</h2>
+      <p id="map-state" role="status">กำลังอ่านตำแหน่ง AMR</p>
+      <svg class="map" viewBox="0 0 2048 980" role="img" aria-label="ผังชั้น 9 และตำแหน่ง MiR">
+        <image href="/robotics/amr/route-lab/maps/floor9/floor9-clean-plan.png" width="2048" height="980"></image>
+        <g id="pins"></g>
+      </svg>
+    </section>
+    <aside>
+      <section>
+        <h2>AMR และ Joystick</h2>
+        <fieldset>
+          <legend>เลือกเป้าหมายสำหรับทดสอบ</legend>
+          <label><input type="radio" name="target" value="ur" checked> AMR1 · ติดแขน UR</label><br>
+          <label><input type="radio" name="target" value="base"> AMR2 · ไม่มีแขน</label>
+        </fieldset>
+        <p id="selection" style="margin-top:10px" aria-live="polite"></p>
+        <p><a id="native-mir" href="http://192.0.2.130/" target="_blank" rel="noopener noreferrer">เปิดหน้า MiR ของ AMR1</a></p>
+        <p class="muted">ทดสอบขับทีละคันในหน้า MiR หลัง Lab อนุญาต ยืนยันว่าคันเดิมหยุดและออกจาก Manual ก่อนสลับคัน</p>
+        <div class="joystick">
+          <h3>Joystick จำลอง</h3>
+          <p class="muted" id="joystick-help">ลากแป้นหรือใช้ปุ่มลูกศรเพื่อทดสอบอินพุต</p>
+          <div id="joystick-pad" tabindex="0" role="group" aria-label="แป้น Joystick จำลอง" aria-describedby="joystick-help">
+            <span id="joystick-knob" aria-hidden="true"></span>
+          </div>
+          <output id="joystick-values">หน้า/ถอย 0% · เลี้ยว 0%</output>
+        </div>
+        <p><a href="/amr/joystick-simulation">เปิดสนามจำลอง</a></p>
+      </section>
+      <article class="card"><h2>AMR1 · ติดแขน UR</h2><p class="muted">192.0.2.130</p><p id="ur-status" role="status">กำลังอ่านข้อมูลจริง</p><p id="ur-pose" class="muted"></p></article>
+      <article class="card"><h2>AMR2 · ไม่มีแขน</h2><p class="muted">192.0.2.112</p><p id="base-status" role="status">กำลังอ่านข้อมูลจริง</p><p id="base-pose" class="muted"></p></article>
+    </aside>
+  </div>
+</main>
+<script>
+const robots = [
+  { key: 'ur', label: 'AMR1', name: 'AMR1 · ติดแขน UR', ip: '192.0.2.130', color: '#7b478b' },
+  { key: 'base', label: 'AMR2', name: 'AMR2 · ไม่มีแขน', ip: '192.0.2.112', color: '#08745c' },
+];
+const mapState = document.querySelector('#map-state');
+const pins = document.querySelector('#pins');
+const svg = 'http://www.w3.org/2000/svg';
+const samples = new Map();
+// Each MiR map has its own world coordinates. The legacy Live Map anchors
+// identify the same two landmarks on the shared Floor 9 drawing.
+const floor9Anchors = new Map([
+  ['00000000-0000-4000-8000-000000000130', [[10.0, 20.0], [54.0, 19.0]]],
+  ['00000000-0000-4000-8000-000000000112', [[4.0, 30.0], [48.0, 29.0]]],
+]);
+
+const targetInputs = document.querySelectorAll('input[name="target"]');
+const nativeMir = document.querySelector('#native-mir');
+function selectedRobot() {
+  const id = document.querySelector('input[name="target"]:checked').value;
+  return robots.find(robot => robot.key === id);
+}
+
+function selectTarget() {
+  const { name, label, ip } = selectedRobot();
+  nativeMir.href = 'http://' + ip + '/';
+  nativeMir.textContent = 'เปิดหน้า MiR ของ ' + label + ' ในแท็บใหม่';
+  document.querySelector('#selection').textContent = 'เลือก ' + name;
+}
+
+targetInputs.forEach(input => input.addEventListener('change', selectTarget));
+selectTarget();
+
+const pad = document.querySelector('#joystick-pad');
+const knob = document.querySelector('#joystick-knob');
+const values = document.querySelector('#joystick-values');
+const directions = new Map([
+  ['ArrowUp', [0, -1]], ['ArrowDown', [0, 1]],
+  ['ArrowLeft', [-1, 0]], ['ArrowRight', [1, 0]],
+]);
+const pressed = new Set();
+let pointerId = null;
+
+function showInput(x, y) {
+  const scale = Math.max(1, Math.hypot(x, y));
+  x /= scale;
+  y /= scale;
+  const travel = pad.clientWidth * 0.33;
+  knob.style.transform = 'translate(' + x * travel + 'px, ' + y * travel + 'px)';
+  values.textContent = 'หน้า/ถอย ' + Math.round(-y * 100) + '% · เลี้ยว ' + Math.round(x * 100) + '%';
+}
+
+function stopInput() {
+  const captured = pointerId;
+  pointerId = null;
+  if (captured !== null && pad.hasPointerCapture(captured)) pad.releasePointerCapture(captured);
+  pressed.clear();
+  showInput(0, 0);
+}
+
+function readPointer(event) {
+  const rect = pad.getBoundingClientRect();
+  const radius = rect.width / 3;
+  showInput((event.clientX - rect.left - rect.width / 2) / radius,
+    (event.clientY - rect.top - rect.height / 2) / radius);
+}
+
+function readKeys() {
+  let x = 0;
+  let y = 0;
+  for (const key of pressed) {
+    const [dx, dy] = directions.get(key);
+    x += dx;
+    y += dy;
+  }
+  showInput(x, y);
+}
+
+pad.addEventListener('pointerdown', event => {
+  if (event.button !== 0 || pointerId !== null) return;
+  pad.focus();
+  pressed.clear();
+  pointerId = event.pointerId;
+  pad.setPointerCapture(pointerId);
+  readPointer(event);
+});
+pad.addEventListener('pointermove', event => {
+  if (event.pointerId === pointerId) readPointer(event);
+});
+for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  pad.addEventListener(name, event => {
+    if (event.pointerId === pointerId) stopInput();
+  });
+}
+for (const name of ['keydown', 'keyup']) {
+  pad.addEventListener(name, event => {
+    if (!directions.has(event.key) || pointerId !== null) return;
+    event.preventDefault();
+    if (name === 'keydown') pressed.add(event.key);
+    else pressed.delete(event.key);
+    readKeys();
+  });
+}
+pad.addEventListener('blur', stopInput);
+window.addEventListener('blur', stopInput);
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopInput(); });
+document.querySelectorAll('input[name="target"]').forEach(input => input.addEventListener('change', stopInput));
+
+async function read(resource, params) {
+  const response = await fetch('/api/route-editor/' + resource + '?' + new URLSearchParams(params), {
+    cache: 'no-store', signal: AbortSignal.timeout(13000),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error === 'account_missing' ? 'ยังไม่มีบัญชีในหน้าจัดการบัญชี MiR' : 'HTTP ' + (data.status || response.status));
+  return data;
+}
+
+function project(pose) {
+  const anchors = floor9Anchors.get(pose.mapId);
+  if (!anchors) return null;
+  const [[startX, startY], [endX, endY]] = anchors;
+  const dx = endX - startX;
+  const dy = endY - startY;
+  const offsetX = pose.x - startX;
+  const offsetY = pose.y - startY;
+  const scale = dx * dx + dy * dy;
+  const along = (offsetX * dx + offsetY * dy) / scale;
+  const right = (offsetX * dy - offsetY * dx) / scale;
+  const legacyX = 130 + along * 880 - right * 20;
+  const legacyY = 160 + along * 20 + right * 880;
+  // Registration from the legacy image to the clean drawing is approximate.
+  return { x: 1.72 * (legacyX - 102) + 176, y: 1.72 * (legacyY - 49) + 56 };
+}
+
+function addPin(robot, sample) {
+  const { pose } = sample;
+  const position = project(pose);
+  if (!position || !(position.x >= 0 && position.x < 2048 && position.y >= 0 && position.y < 980)) return false;
+  const radians = pose.heading * Math.PI / 180;
+  const ahead = project({ ...pose, x: pose.x + Math.cos(radians), y: pose.y + Math.sin(radians) });
+  const angle = Math.atan2(ahead.y - position.y, ahead.x - position.x) * 180 / Math.PI;
+  const marker = document.createElementNS(svg, 'g');
+  marker.setAttribute('transform', 'translate(' + position.x + ' ' + position.y + ')');
+  marker.setAttribute('opacity', sample.failed ? '0.55' : '1');
+  const arrow = document.createElementNS(svg, 'path');
+  arrow.setAttribute('d', 'M 2 0 L -1.25 -1 L -.6 0 L -1.25 1 Z');
+  arrow.setAttribute('transform', 'rotate(' + angle + ') scale(13)');
+  arrow.setAttribute('fill', robot.color);
+  arrow.setAttribute('stroke', 'white');
+  arrow.setAttribute('stroke-width', '.25');
+  const title = document.createElementNS(svg, 'title');
+  title.textContent = robot.name + (sample.failed ? ' · ตำแหน่งล่าสุดที่ได้รับ' : '');
+  const label = document.createElementNS(svg, 'text');
+  label.setAttribute('x', '34');
+  label.setAttribute('y', '9');
+  label.setAttribute('fill', robot.color);
+  label.setAttribute('stroke', '#fff');
+  label.setAttribute('stroke-width', '4');
+  label.setAttribute('paint-order', 'stroke');
+  label.setAttribute('font-size', '26');
+  label.setAttribute('font-weight', '700');
+  label.textContent = robot.label;
+  marker.append(title, arrow, label);
+  pins.append(marker);
+  return true;
+}
+
+async function pollRobot(robot) {
+  const status = document.getElementById(robot.key + '-status');
+  try {
+    const pose = await read('position', { ip: robot.ip });
+    if (![pose.x, pose.y, pose.heading].every(Number.isFinite) || !pose.mapId) throw new Error('ข้อมูลตำแหน่งไม่ครบ');
+    samples.set(robot.key, { pose, received: new Date(), failed: false });
+  } catch (error) {
+    const saved = samples.get(robot.key);
+    if (saved) saved.failed = true;
+    else status.textContent = 'ติดต่อไม่ได้ · ยังไม่มีข้อมูลตำแหน่ง (' + error.message + ')';
+  }
+  const sample = samples.get(robot.key);
+  if (!sample) return;
+  const { pose, received, failed } = sample;
+  status.textContent = (failed ? 'ข้อมูลค้าง · ตำแหน่งล่าสุดที่ได้รับ' : 'ออนไลน์ · ข้อมูลจริง')
+    + ' · รับล่าสุด ' + received.toLocaleTimeString('th-TH');
+  const poseInfo = document.getElementById(robot.key + '-pose') ?? status;
+  const coordinates = 'X ' + pose.x.toFixed(2) + ' ม. · Y ' + pose.y.toFixed(2)
+    + ' ม. · หัวรถ ' + pose.heading.toFixed(1) + '°';
+  if (poseInfo === status) status.textContent += ' · ' + coordinates;
+  else poseInfo.textContent = coordinates;
+}
+
+let pollTimer;
+let polling = false;
+
+async function poll() {
+  if (polling) return;
+  clearTimeout(pollTimer);
+  polling = true;
+  try {
+    await Promise.all(robots.map(pollRobot));
+    pins.replaceChildren();
+    let hasPin = false;
+    const unmatched = [];
+    for (const robot of robots) {
+      const sample = samples.get(robot.key);
+      if (!sample) continue;
+      if (addPin(robot, sample)) hasPin = true;
+      else unmatched.push(robot.name);
+    }
+    mapState.textContent = hasPin
+      ? 'ตำแหน่งโดยประมาณจากข้อมูล MiR · หมุดจางคือตำแหน่งล่าสุดที่ได้รับ'
+      : 'รอตำแหน่งจาก AMR บนแผนที่ชั้น 9';
+    if (unmatched.length) mapState.textContent += ' · รอเทียบพิกัด ' + unmatched.join(', ');
+
+  } finally {
+    polling = false;
+    pollTimer = setTimeout(poll, 5000);
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) poll();
+});
+poll();
+</script>
+</html>
