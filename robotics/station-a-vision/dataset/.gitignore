@@ -1,0 +1,5 @@
+# Keep captured training and validation images local.
+/train/*/*
+/val/*/*
+!/train/*/.gitkeep
+!/val/*/.gitkeep
