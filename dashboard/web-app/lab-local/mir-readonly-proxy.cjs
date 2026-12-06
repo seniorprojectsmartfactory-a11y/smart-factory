@@ -1,0 +1,288 @@
+const { createServer } = require('node:http');
+const { readFileSync } = require('node:fs');
+const { resolve } = require('node:path');
+
+// Read only the local MiR settings needed by this helper; never log .env values.
+try {
+  const localEnv = readFileSync(resolve(__dirname, '../../../.env'), 'utf8');
+  for (const key of ['MIR_112_AUTHORIZATION', 'MIR_130_AUTHORIZATION', 'MIR_130_CONTROL_ENABLED']) {
+    if (process.env[key]) continue;
+    const line = localEnv.split(/\r?\n/).find(item => item.trim().startsWith(`${key}=`));
+    if (!line) continue;
+    const value = line.trim().slice(key.length + 1).trim().replace(/^(['"])(.*)\1$/, '$2');
+    if (value) process.env[key] = value;
+  }
+} catch { /* .env is optional; system environment remains supported. */ }
+
+const host = '127.0.0.1';
+const port = Number(process.env.MIR_DASHBOARD_PROXY_PORT || 1886);
+const dashboardOrigin = process.env.MIR_DASHBOARD_ORIGIN || 'http://127.0.0.1:1881';
+const robotIps = ['192.168.242.112', '192.168.242.130'];
+const allowedRobots = new Set(robotIps);
+const authorizations = new Map();
+const allowMiR130MissionStart = process.env.MIR_130_CONTROL_ENABLED === 'true';
+
+function normalizeAuthorization(value) {
+  const authorization = String(value || '').trim();
+  return /^Basic [A-Za-z0-9+/=]+$/.test(authorization) ? authorization : '';
+}
+
+for (const [ip, variable] of [
+  ['192.168.242.112', 'MIR_112_AUTHORIZATION'],
+  ['192.168.242.130', 'MIR_130_AUTHORIZATION'],
+]) {
+  const authorization = normalizeAuthorization(process.env[variable]);
+  if (authorization) authorizations.set(ip, authorization);
+}
+
+// Local preview helper: load the .130 example header from an already-downloaded
+// schema. The schema path is never sent to the browser and no credential is logged.
+if (!authorizations.has('192.168.242.130') && process.env.MIR130_OPENAPI_SCHEMA) {
+  const schema = JSON.parse(readFileSync(process.env.MIR130_OPENAPI_SCHEMA, 'utf8'));
+  const description = schema?.securityDefinitions?.Basic?.description || '';
+  const match = description.match(/authorization\s*:\s*(Basic\s+[A-Za-z0-9+/=]+)/i);
+  const authorization = normalizeAuthorization(match?.[1]);
+  if (authorization) authorizations.set('192.168.242.130', authorization);
+}
+
+function reply(response, status, body, cors = false) {
+  response.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...(cors ? { 'Access-Control-Allow-Origin': dashboardOrigin, Vary: 'Origin' } : {}),
+  }).end(JSON.stringify(body));
+}
+
+async function mirGet(ip, resource, authorization = '') {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6500);
+  try {
+    const response = await fetch(`http://${ip}/api/v2.0.0/${resource}`, {
+      headers: {
+        Accept: 'application/json',
+        'Accept-Language': 'en_US',
+        ...(authorization ? { Authorization: authorization } : {}),
+      },
+      redirect: 'error',
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      const error = new Error(`MiR returned HTTP ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
+    return response.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readAccess(ip) {
+    let status;
+    try {
+      status = await mirGet(ip, 'status');
+    } catch {
+      return { ip, authentication: 'unavailable', permissionCount: null, permissionTypes: [], state: 'Offline', joystickApi: false };
+    }
+  const authorization = authorizations.get(ip) || '';
+  const result = {
+    ip,
+    robotName: String(status.robot_name || ip),
+    state: String(status.state_text || 'Unknown'),
+    mode: String(status.mode_text || 'Unknown'),
+    battery: Number(status.battery_percentage),
+    authentication: authorization ? 'checking' : 'status-only',
+    permissionCount: null,
+    permissionTypes: [],
+    joystickApi: false,
+    joystickOwner: Boolean(status.joystick_web_session_id),
+    missionQueueUpdate: false,
+  };
+  if (!authorization) return result;
+  try {
+    const [me, permissions] = await Promise.all([
+      mirGet(ip, 'users/me', authorization),
+      mirGet(ip, 'users/me/permissions', authorization),
+    ]);
+    const rows = Array.isArray(permissions) ? permissions : [];
+    const endpointTypes = new Set(rows.map(item => `${item.endpoint || item.url}|${item.permission_type}`));
+    result.authentication = 'accepted';
+    result.username = String(me.username || 'authenticated');
+    result.group = String(me.user_group_name || me.group_name || me.user_group || '');
+    result.permissionCount = endpointTypes.size;
+    result.permissionTypes = [...new Set(rows.map(item => item.permission_type).filter(Boolean))].sort();
+    result.missionQueueUpdate = rows.some(item =>
+      (item.endpoint === '/mission_queue' || item.url === '/mission_queue') && item.permission_type === 'UPDATE');
+    result.joystickApi = rows.some(item =>
+      (item.endpoint === '/status' || item.url === '/status') && item.permission_type === 'UPDATE');
+  } catch (error) {
+    result.authentication = error.status === 401 ? 'rejected (401)' : 'unavailable';
+  }
+  return result;
+}
+
+createServer(async (request, response) => {
+  const url = new URL(request.url, `http://${host}:${port}`);
+  if (url.pathname === '/health') {
+    if (request.method !== 'GET') return reply(response, 405, { error: 'method_not_allowed' });
+    if (request.headers.origin && request.headers.origin !== dashboardOrigin) return reply(response, 403, { error: 'invalid_origin' });
+    const access = await readAccess('192.168.242.130');
+    const missionStartEnabled = allowMiR130MissionStart
+      && access.authentication === 'accepted'
+      && access.missionQueueUpdate === true;
+    return reply(response, 200, {
+      ok: true,
+      mode: missionStartEnabled ? 'limited-mission-control' : 'read-only',
+      robots: robotIps,
+      authenticatedRobots: [...authorizations.keys()],
+      missionStartEnabled,
+    }, request.headers.origin === dashboardOrigin);
+  }
+
+  // The sole write action is an explicitly confirmed queue of an existing mission
+  // on MiR 130. No joystick, arbitrary API path, or other robot control is exposed.
+  if (url.pathname === '/api/route-editor/mission-start') {
+    if (request.method === 'OPTIONS') {
+      if (request.headers.origin !== dashboardOrigin) return reply(response, 403, { error: 'invalid_origin' });
+      response.writeHead(204, {
+        'Access-Control-Allow-Origin': dashboardOrigin,
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+        'Access-Control-Max-Age': '600',
+        Vary: 'Origin',
+      }).end();
+      return;
+    }
+    if (request.method !== 'POST') return reply(response, 405, { error: 'method_not_allowed' });
+    if (request.headers.origin !== dashboardOrigin) return reply(response, 403, { error: 'invalid_origin' });
+    if (!allowMiR130MissionStart) return reply(response, 403, { error: 'control_disabled' }, true);
+    const authorization = authorizations.get('192.168.242.130') || '';
+    if (!authorization) return reply(response, 403, { error: 'account_missing' }, true);
+    if (!String(request.headers['content-type'] || '').toLowerCase().includes('application/json')) {
+      return reply(response, 415, { error: 'json_required' }, true);
+    }
+    try {
+      let raw = '';
+      for await (const chunk of request) {
+        raw += chunk;
+        if (raw.length > 4096) return reply(response, 413, { error: 'request_too_large' }, true);
+      }
+      const body = JSON.parse(raw || '{}');
+      if (body.robotIp !== '192.168.242.130' || body.confirmation !== 'START MIR 130') {
+        return reply(response, 400, { error: 'confirmation_required' }, true);
+      }
+      if (typeof body.missionId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.missionId)) {
+        return reply(response, 400, { error: 'invalid_mission' }, true);
+      }
+
+      const [status, queue, missions] = await Promise.all([
+        mirGet('192.168.242.130', 'status'),
+        mirGet('192.168.242.130', 'mission_queue', authorization),
+        mirGet('192.168.242.130', 'missions', authorization),
+      ]);
+      const state = String(status.state_text || '').trim().toLowerCase();
+      if (!['ready', 'idle'].includes(state)) {
+        return reply(response, 409, { error: 'robot_not_idle', state: status.state_text || 'Unknown' }, true);
+      }
+      const terminalQueueStates = new Set(['done', 'aborted', 'failed', 'cancelled', 'canceled', 'completed', 'skipped']);
+      const activeQueue = Array.isArray(queue)
+        ? queue.filter(item => !terminalQueueStates.has(String(item?.state || '').trim().toLowerCase()))
+        : null;
+      if (!Array.isArray(queue)) return reply(response, 502, { error: 'queue_unavailable' }, true);
+      if (status.joystick_web_session_id || activeQueue.length > 0) {
+        return reply(response, 409, { error: 'robot_busy' }, true);
+      }
+      const mission = Array.isArray(missions) && missions.find(item => item?.guid === body.missionId);
+      if (!mission) return reply(response, 404, { error: 'mission_not_found' }, true);
+
+      const result = await fetch('http://192.168.242.130/api/v2.0.0/mission_queue', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: authorization },
+        body: JSON.stringify({ mission_id: mission.guid, description: 'Started from local Smart Factory Route Dashboard' }),
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!result.ok) return reply(response, 502, { error: 'mir_rejected', status: result.status }, true);
+      const queued = await result.json();
+      return reply(response, 201, { accepted: true, robotIp: '192.168.242.130', missionName: String(mission.name), queueId: queued.id ?? null }, true);
+    } catch (error) {
+      return reply(response, 502, { error: 'mir_unavailable', status: Number(error.status) || 0 }, true);
+    }
+  }
+
+  if (request.method !== 'GET') return reply(response, 405, { error: 'read_only' });
+
+  const resources = new Map([
+    ['/api/route-editor/position', 'position'],
+    ['/api/route-editor/map', 'map'],
+    ['/api/route-editor/missions', 'missions'],
+    ['/api/route-editor/access', 'access'],
+  ]);
+  const resource = resources.get(url.pathname);
+  if (!resource) return reply(response, 404, { error: 'not_found' });
+  if (request.headers.origin !== dashboardOrigin) return reply(response, 403, { error: 'invalid_origin' });
+
+  if (resource === 'access') {
+    try {
+      const robots = await Promise.all(robotIps.map(readAccess));
+      return reply(response, 200, { robots, gatewayMode: 'read-only' }, true);
+    } catch {
+      return reply(response, 502, { error: 'mir_unavailable' }, true);
+    }
+  }
+
+  const ip = url.searchParams.get('ip') || '192.168.242.130';
+  const mapId = url.searchParams.get('mapId') || '';
+  if (!allowedRobots.has(ip)) return reply(response, 400, { error: 'invalid_robot' }, true);
+  if (resource === 'map' && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(mapId)) {
+    return reply(response, 400, { error: 'invalid_map' }, true);
+  }
+
+  const authorization = authorizations.get(ip) || '';
+  if ((resource === 'map' || resource === 'missions') && !authorization) {
+    return reply(response, 403, { error: 'account_missing' }, true);
+  }
+
+  try {
+    if (resource === 'position') {
+      const data = await mirGet(ip, 'status');
+      const x = Number(data?.position?.x);
+      const y = Number(data?.position?.y);
+      const heading = Number(data?.position?.orientation);
+      if (![x, y, heading].every(Number.isFinite)) throw new Error('position_missing');
+      return reply(response, 200, {
+        x,
+        y,
+        heading,
+        mapId: String(data.map_id || ''),
+        robotName: String(data.robot_name || ip),
+        robotModel: String(data.robot_model || ''),
+        state: String(data.state_text || 'Unknown'),
+        mode: String(data.mode_text || 'Unknown'),
+        battery: Number(data.battery_percentage),
+        joystickOwner: Boolean(data.joystick_web_session_id),
+        updatedAt: new Date().toISOString(),
+      }, true);
+    }
+    if (resource === 'map') {
+      const data = await mirGet(ip, `maps/${encodeURIComponent(mapId)}`, authorization);
+      if (!data.map || !(Number(data.resolution) > 0)) throw new Error('map_missing');
+      return reply(response, 200, {
+        image: String(data.map),
+        resolution: Number(data.resolution),
+        originX: Number(data.origin_x),
+        originY: Number(data.origin_y),
+        originTheta: Number(data.origin_theta),
+      }, true);
+    }
+    const data = await mirGet(ip, 'missions', authorization);
+    const missions = Array.isArray(data)
+      ? data.filter(item => item?.guid && item?.name).map(item => ({ id: String(item.guid), name: String(item.name) }))
+      : [];
+    return reply(response, 200, { missions }, true);
+  } catch (error) {
+    return reply(response, 502, { error: 'mir_unavailable', status: Number(error.status) || 0 }, true);
+  }
+}).listen(port, host, () => {
+  console.log(`MiR dashboard proxy listening on http://${host}:${port} (read-only)`);
+});

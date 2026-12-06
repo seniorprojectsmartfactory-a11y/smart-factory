@@ -151,121 +151,82 @@
 <main>
   <header>
     <div class="brand"><span class="brand-icon"><svg class="icon" aria-hidden="true"><use href="#i-route"/></svg></span><h1>แผนเส้นทาง</h1></div>
-    <div class="badges"><button id="focus-robot" class="badge" aria-label="ซูมไปที่ MiR .105" title="ซูมไปที่ MiR .105">MiR .105</button><span class="badge sim">โหมดจำลอง</span></div>
+    <div class="badges"><button id="focus-robot" class="badge" aria-label="ซูมไปที่ MiR .112" title="ซูมไปที่ MiR .112">MiR .112</button><span class="badge sim">ข้อมูลสด · ควบคุมจำลอง</span></div>
   </header>
-<section id="mir-live-position" style="margin:12px clamp(12px,2vw,32px);padding:12px 14px;border:1px solid #4e7465;border-radius:10px;background:#24332e;color:#f3faf7">
-  <strong>ตำแหน่ง AMR บนแผนที่ MiR</strong>
-  <div id="mir-live-fleet" style="display:flex;flex-wrap:wrap;gap:16px;margin-top:8px"></div>
-</section>
+<details id="mir-access-audit" style="margin:4px clamp(12px,2vw,32px);padding:5px 9px;border:1px solid #4d7868;border-radius:9px;background:#182822;color:#f3faf7">
+  <summary style="cursor:pointer;font-weight:650">MiR Access &amp; Permission · สถานะการเชื่อมต่อ <span id="mir-gateway-mode" style="float:right;color:#9edcc4">กำลังตรวจสอบ Gateway…</span></summary>
+  <div id="mir-access-cards" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
+    <span>กำลังตรวจสิทธิ์หุ่นยนต์…</span>
+  </div>
+  <p id="mir-access-note" role="status" style="margin:7px 0 0;color:#bed2ca;font-size:.85rem">Joystick จริงถูกปิดไว้</p>
+</details>
 <script>
 (() => {
-  const fleet = document.getElementById('mir-live-fleet');
-  const base = 'http://127.0.0.1:1886/api/route-editor';
+  const cards = document.getElementById('mir-access-cards');
+  const note = document.getElementById('mir-access-note');
+  const gatewayMode = document.getElementById('mir-gateway-mode');
+  const escapeText = value => String(value ?? '').replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[character]);
 
-  async function read(resource, ip, mapId) {
-    const query = new URLSearchParams({ ip });
-    if (mapId) query.set('mapId', mapId);
-    const response = await fetch(base + '/' + resource + '?' + query, { signal: AbortSignal.timeout(14000) });
-    if (!response.ok) throw new Error('MiR unavailable');
-    return response.json();
-  }
-
-  function drawFloorPosition(pose) {
-    const pin = document.getElementById('mir-130-floor-pin');
-    if (!pin) return;
-    pin.setAttribute('visibility', 'hidden');
-    // Match the known MiR map before projecting onto the Floor 9 drawing.
-    if (pose?.mapId !== '00000000-0000-4000-8000-000000000130') return;
-    const offsetX = pose.x - 10.0;
-    const offsetY = pose.y - 20.0;
-    const dx = 54.0 - 10.0;
-    const dy = 19.0 - 20.0;
-    const scale = dx * dx + dy * dy;
-    const along = (offsetX * dx + offsetY * dy) / scale;
-    const right = (offsetX * dy - offsetY * dx) / scale;
-    const legacyX = 130 + along * 880 - right * 20;
-    const legacyY = 160 + along * 20 + right * 880;
-    // Approximate alignment from matching outside walls on the scan and clean drawing.
-    const x = 1.72 * (legacyX - 102) + 176;
-    const y = 1.72 * (legacyY - 49) + 56;
-    if (!Number.isFinite(x + y) || x < 0 || x > 2048 || y < 0 || y > 980) return;
-    pin.setAttribute('transform', 'translate(' + x + ' ' + y + ')');
-    pin.setAttribute('visibility', 'visible');
-  }
-
-  for (const ip of ['192.0.2.105', '192.0.2.167', '192.0.2.130']) {
-    const card = document.createElement('div');
-    const status = document.createElement('div');
-    status.setAttribute('role', 'status');
-    status.textContent = ip + ' · กำลังตรวจการเชื่อมต่อ';
-    const canvas = document.createElement('canvas');
-    canvas.setAttribute('aria-label', 'ตำแหน่งของ MiR ' + ip);
-    canvas.style.cssText = 'max-width:min(420px, 80vw);max-height:280px;object-fit:contain;background:#fff;border-radius:6px;margin-top:6px';
-    canvas.hidden = true;
-    card.append(status, canvas);
-    fleet.append(card);
-    let map;
-    let image;
-
-    async function refresh() {
-      try {
-        if (document.hidden) return;
-        const pose = await read('position', ip);
-        if (![pose.x, pose.y, pose.heading].every(Number.isFinite)) throw new Error('Position unavailable');
-        if (ip === '192.0.2.130') drawFloorPosition(pose);
-        status.textContent = ip + ' · ออนไลน์ | X ' + pose.x.toFixed(2) + ' ม. | Y ' + pose.y.toFixed(2) + ' ม.';
-        try {
-          if (!map || map.id !== pose.mapId) {
-            canvas.hidden = true;
-            const data = await read('map', ip, pose.mapId);
-            const nextImage = new Image();
-            nextImage.src = 'data:image/png;base64,' + data.image;
-            await nextImage.decode();
-            map = { ...data, id: pose.mapId };
-            image = nextImage;
-            canvas.width = image.width;
-            canvas.height = image.height;
-          }
-          const context = canvas.getContext('2d');
-          const dx = pose.x - map.originX;
-          const dy = pose.y - map.originY;
-          const cos = Math.cos(map.originTheta);
-          const sin = Math.sin(map.originTheta);
-          const x = (cos * dx + sin * dy) / map.resolution;
-          const y = image.height - (cos * dy - sin * dx) / map.resolution;
-          if (x < 0 || x >= image.width || y < 0 || y >= image.height || !Number.isFinite(x + y)) {
-            throw new Error('Position outside map');
-          }
-          context.drawImage(image, 0, 0);
-          context.beginPath();
-          context.arc(x, y, 6, 0, Math.PI * 2);
-          context.fillStyle = '#087f62';
-          context.fill();
-          context.strokeStyle = '#fff';
-          context.lineWidth = 2;
-          context.stroke();
-          canvas.hidden = false;
-        } catch {
-          canvas.hidden = true;
-          status.textContent += ' · แสดงหมุดบนแผนที่ไม่ได้';
-        }
-      } catch {
-        canvas.hidden = true;
-        status.textContent = ip + ' · ติดต่อไม่ได้';
-        if (ip === '192.0.2.130') drawFloorPosition(null);
-      } finally {
-        setTimeout(refresh, 5000);
-      }
+  fetch('http://127.0.0.1:1886/api/route-editor/access', {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(14000),
+  }).then(async response => {
+    const data = await response.json();
+    if (!response.ok || !Array.isArray(data.robots)) throw new Error('Access audit unavailable');
+    cards.replaceChildren();
+    for (const robot of data.robots) {
+      const article = document.createElement('article');
+      article.style.cssText = 'padding:12px;border:1px solid #46665a;border-radius:9px;background:#21362e';
+      const permission = Number.isInteger(robot.permissionCount)
+        ? robot.permissionCount + ' endpoint groups (' + robot.permissionTypes.join(', ') + ')'
+        : 'ยังตรวจไม่ได้ — ไม่มี Credential ที่ใช้งานได้';
+      const joystick = robot.joystickApi
+        ? 'API รองรับ Manual Control · Dashboard ปิดการส่งคำสั่ง'
+        : 'ยังยืนยันสิทธิ์ Manual Control ไม่ได้';
+      article.innerHTML = '<strong>MiR ' + escapeText(robot.ip) + '</strong>'
+        + '<div style="margin-top:7px">Auth: ' + escapeText(robot.authentication) + '</div>'
+        + '<div>Permission: ' + escapeText(permission) + '</div>'
+        + '<div>Joystick: ' + escapeText(joystick) + '</div>'
+        + '<div style="color:#bed2ca">สถานะ: ' + escapeText(robot.state) + '</div>';
+      cards.append(article);
     }
-    refresh();
-  }
+    fetch('http://127.0.0.1:1886/health', { cache: 'no-store', signal: AbortSignal.timeout(12000) })
+      .then(response => response.json())
+      .then(health => {
+        gatewayMode.textContent = health.missionStartEnabled ? 'MiR 130: เริ่ม Mission ที่มีอยู่ได้' : 'Gateway: READ-ONLY';
+        note.textContent = health.missionStartEnabled
+          ? 'เปิดเฉพาะการเพิ่ม Mission ที่มีอยู่ใน MiR 130 · ต้องยืนยันก่อนส่ง · Joystick และ MiR 112 ยังอ่านอย่างเดียว'
+          : 'ระบบแสดงข้อมูลจริง · Gateway ยังเป็น READ-ONLY';
+      })
+      .catch(() => { gatewayMode.textContent = 'Gateway: ตรวจสอบไม่ได้'; });
+  }).catch(() => {
+    cards.firstElementChild.textContent = 'ติดต่อบริการตรวจ Permission ที่พอร์ต 1886 ไม่ได้';
+    note.textContent = 'ข้อมูลสถานะด้านบนอาจยังทำงานได้ แต่ยังโหลดผล Permission Audit ไม่สำเร็จ';
+  });
 })();
 </script>
-<details id="mir-live-missions" style="margin:12px clamp(12px,2vw,32px);padding:10px 14px;border:1px solid #a2b9b0;border-radius:10px;background:#fff;color:#18312a">
-  <summary style="cursor:pointer;font-weight:600">Mission บน MiR 192.0.2.167</summary>
+<details id="mir-live-missions" style="margin:4px clamp(12px,2vw,32px);padding:6px 10px;border:1px solid #a2b9b0;border-radius:9px;background:#fff;color:#18312a">
+  <summary style="cursor:pointer;font-weight:600">Mission บน MiR .112 และ .130 · ดูรายการ / เริ่มภารกิจที่มีอยู่บน .130</summary>
   <p id="mir-live-status" role="status"></p>
+  <label for="mir-live-robot">เลือกหุ่นยนต์เพื่อดูรายการ Mission</label>
+  <select id="mir-live-robot" style="display:block;width:100%;margin:5px 0;padding:7px">
+    <option value="192.168.242.112">MiR S1300 · .112</option>
+    <option value="192.168.242.130" selected>MiR S1299 · .130</option>
+  </select>
   <button id="mir-live-reload" type="button">โหลดรายการใหม่</button>
   <ul id="mir-live-list" style="max-height:220px;overflow:auto"></ul>
+  <section id="mir130-control" hidden aria-label="ควบคุม Mission ของ MiR 130" style="border-top:1px solid #cad5d0;margin-top:10px;padding-top:10px">
+    <strong>สั่งเริ่ม Mission จริง · MiR 130</strong>
+    <p>ใช้ได้เมื่อหุ่นอยู่สถานะ Ready/Idle และไม่มี Mission ค้างในคิวเท่านั้น</p>
+    <label for="mir130-mission">Mission ที่มีอยู่ใน MiR</label>
+    <select id="mir130-mission" style="display:block;width:100%;margin:5px 0;padding:7px"></select>
+    <label for="mir130-confirm">พิมพ์ START MIR 130 เพื่อยืนยันคำสั่ง</label>
+    <input id="mir130-confirm" type="text" autocomplete="off" style="display:block;width:100%;margin:5px 0;padding:7px">
+    <button id="mir130-start" type="button" disabled>เริ่ม Mission จริง</button>
+    <p id="mir130-control-status" role="status" aria-live="polite"></p>
+  </section>
 </details>
 <script>
 (() => {
@@ -273,31 +234,52 @@
   const status = document.getElementById('mir-live-status');
   const list = document.getElementById('mir-live-list');
   const reload = document.getElementById('mir-live-reload');
+  const robotPicker = document.getElementById('mir-live-robot');
+  const control = document.getElementById('mir130-control');
+  const missionPicker = document.getElementById('mir130-mission');
+  const confirmation = document.getElementById('mir130-confirm');
+  const startButton = document.getElementById('mir130-start');
+  const controlStatus = document.getElementById('mir130-control-status');
   let loaded = false;
+  const robotLabel = ip => ip === '192.168.242.112' ? 'MiR .112' : 'MiR .130';
+  const confirmationText = () => robotPicker.value === '192.168.242.130' ? 'START MIR 130' : '';
 
   async function loadMissions() {
     if (reload.disabled) return;
     reload.disabled = true;
-    status.textContent = 'กำลังอ่านรายการ Mission จาก MiR ผ่าน HTTP พอร์ต 80';
+    const robotIp = robotPicker.value;
+    const label = robotLabel(robotIp);
+    status.textContent = 'กำลังอ่านรายการ Mission ของ ' + label + ' ผ่าน Gateway';
     try {
-      const response = await fetch('http://127.0.0.1:1886/api/route-editor/missions', {
+      const response = await fetch('http://127.0.0.1:1886/api/route-editor/missions?ip=' + encodeURIComponent(robotIp), {
         cache: 'no-store',
         signal: AbortSignal.timeout(14000),
       });
       const data = await response.json();
       if (!response.ok) {
         status.textContent = data.error === 'account_missing'
-          ? 'ยังไม่มีบัญชีของ MiR 192.0.2.167'
-          : 'อ่านรายการจาก MiR ไม่สำเร็จ' + (data.status ? ' (HTTP ' + data.status + ')' : '');
+          ? 'ยังไม่มีบัญชีของ ' + label
+          : 'อ่านรายการจาก ' + label + ' ไม่สำเร็จ' + (data.status ? ' (HTTP ' + data.status + ')' : '');
         return;
       }
       list.replaceChildren();
+      missionPicker.replaceChildren();
+      missionPicker.add(new Option('— เลือก Mission ก่อนเริ่ม —', ''));
       for (const mission of data.missions) {
         const item = document.createElement('li');
         item.textContent = mission.name;
         list.append(item);
+        missionPicker.add(new Option(mission.name, mission.id));
       }
-      status.textContent = 'อ่านได้ ' + data.missions.length + ' รายการ';
+      status.textContent = label + ' อ่านได้ ' + data.missions.length + ' รายการ';
+      try {
+        const healthResponse = await fetch('http://127.0.0.1:1886/health', { cache: 'no-store' });
+        const health = await healthResponse.json();
+        const canStart = robotIp === '192.168.242.130' && health.missionStartEnabled && data.missions.length;
+        control.hidden = !canStart;
+        if (robotIp === '192.168.242.112') controlStatus.textContent = 'เชื่อม .112 แล้ว · ขณะนี้เปิดดู Mission ได้; คำสั่งเริ่มยังจำกัดไว้ที่ .130';
+        else if (!health.missionStartEnabled) controlStatus.textContent = 'Gateway ยังปิดการควบคุมจริง';
+      } catch { control.hidden = true; }
       loaded = true;
     } catch {
       status.textContent = 'ติดต่อบริการอ่านรายการ Mission ที่พอร์ต 1886 ไม่ได้';
@@ -308,6 +290,49 @@
 
   panel.addEventListener('toggle', () => { if (panel.open && !loaded) loadMissions(); });
   reload.addEventListener('click', loadMissions);
+  robotPicker.addEventListener('change', () => {
+    loaded = false;
+    control.hidden = true;
+    confirmation.value = '';
+    startButton.disabled = true;
+    loadMissions();
+  });
+  confirmation.addEventListener('input', () => {
+    startButton.disabled = confirmation.value !== confirmationText() || !missionPicker.value;
+  });
+  missionPicker.addEventListener('change', () => {
+    startButton.disabled = confirmation.value !== confirmationText() || !missionPicker.value;
+  });
+  startButton.addEventListener('click', async () => {
+    if (robotPicker.value !== '192.168.242.130' || confirmation.value !== confirmationText() || !missionPicker.value) return;
+    const selectedName = missionPicker.selectedOptions[0]?.textContent || 'Mission';
+    if (!window.confirm('ยืนยันส่ง Mission จริง "' + selectedName + '" ไปยัง MiR 130 ใช่หรือไม่? หุ่นยนต์อาจเริ่มเคลื่อนที่ทันที')) return;
+    startButton.disabled = true;
+    controlStatus.textContent = 'กำลังตรวจสถานะและส่งคำสั่งไปยัง MiR 130…';
+    try {
+      const response = await fetch('http://127.0.0.1:1886/api/route-editor/mission-start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ robotIp: '192.168.242.130', missionId: missionPicker.value, confirmation: confirmation.value }),
+        cache: 'no-store',
+        signal: AbortSignal.timeout(12000),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        controlStatus.textContent = result.error === 'robot_not_idle'
+          ? 'ไม่ส่งคำสั่ง: MiR 130 ไม่ได้อยู่ในสถานะ Ready/Idle (' + result.state + ')'
+          : result.error === 'robot_busy' ? 'ไม่ส่งคำสั่ง: หุ่นกำลังถูกใช้งานหรือมี Mission ในคิว'
+          : 'MiR ไม่รับคำสั่ง (' + (result.error || response.status) + ')';
+        return;
+      }
+      controlStatus.textContent = 'MiR 130 รับ Mission "' + result.missionName + '" แล้ว · คิว #' + result.queueId;
+      confirmation.value = '';
+    } catch {
+      controlStatus.textContent = 'ติดต่อ Gateway ไม่ได้ จึงยังยืนยันการส่งคำสั่งไม่ได้';
+    } finally {
+      startButton.disabled = confirmation.value !== confirmationText() || !missionPicker.value;
+    }
+  });
 })();
 </script>
   <div class="layout">
@@ -329,10 +354,7 @@
           <path id="route" fill="none" stroke="#43c9a5" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" pointer-events="none"/>
           <path id="preview-path" fill="none" stroke="#259c80" stroke-width="4" stroke-linecap="round" vector-effect="non-scaling-stroke" pointer-events="none" hidden/>
           <g id="fleet-pins"></g>
-<g id="mir-130-floor-pin" pointer-events="none" visibility="hidden" role="img" aria-label="ตำแหน่งสดโดยประมาณของ MiR .130">
-  <circle r="17" fill="#7b478b" stroke="#fff" stroke-width="4"/>
-  <text x="24" y="6" fill="#583368" stroke="#fff" stroke-width="4" paint-order="stroke" font-size="24" font-weight="700">MiR .130</text>
-</g>
+<g id="live-mir-pins" pointer-events="none"></g>
           <g id="markers"></g>
           <g id="flow-robots" pointer-events="none"></g>
           <g id="preview-robot" pointer-events="none" hidden>
@@ -944,9 +966,8 @@
   }
   document.querySelector('#example').addEventListener('click', () => showExample());
   const robots = [
-    { id: 'amr1', number: 1, name: 'MiR .105', x: 1740, y: 336, color: '#13765c' },
-    { id: 'amr2', number: 2, name: 'MiR .167', x: 1662, y: 309, color: '#1d5b8d' },
-    { id: 'mir-192-0-2-130', number: 3, name: 'MiR .130', x: 1824, y: 276, color: '#7b478b' },
+    { id: 'amr1', number: 1, name: 'MiR .112', x: 1740, y: 336, color: '#13765c' },
+    { id: 'amr2', number: 2, name: 'MiR .130', x: 1662, y: 309, color: '#7b478b' },
   ];
   const robotById = new Map(robots.map(robot => [robot.id, robot]));
   const legacyKey = 'smart-factory-route-editor-flows-v1';
@@ -960,6 +981,7 @@
   const editStatus = query('#flow-edit-status');
   const deleteConfirm = query('#delete-confirm');
   const fleetPins = query('#fleet-pins');
+  const liveMirPins = query('#live-mir-pins');
   const flowRoutes = query('#flow-routes');
   const flowRobots = query('#flow-robots');
   const flowButton = query('#run-flow');
@@ -1064,6 +1086,56 @@
   const activeRobot = () => robotById.get(robotId);
   const robotLabel = robot => 'AMR ' + robot.number + ' · ' + robot.name;
   const robotOptions = robots.map(robot => ({ id: robot.id, name: robotLabel(robot) }));
+
+  // Keep existing route-map design. Live pins are drawn only when the robot map
+  // matches a previously recorded Floor 9 calibration.
+  const liveCalibrations = new Map([
+    ['192.168.242.112', { mapId: 'f1a3e4c9-b95f-11f0-95c3-0001299a3e90', anchor: [[4, 30], [48, 29]] }],
+    ['192.168.242.130', { mapId: '15b69c6d-9e08-11f0-92e7-0001299a3e90', anchor: [[10, 20], [54, 19]] }],
+  ]);
+  const liveLabels = new Map([
+    ['192.168.242.112', 'MiR .112'], ['192.168.242.130', 'MiR .130'],
+  ]);
+  function projectLivePose(ip, pose) {
+    const calibration = liveCalibrations.get(ip);
+    if (!calibration || pose.mapId !== calibration.mapId) return null;
+    const [[sx, sy], [ex, ey]] = calibration.anchor;
+    const dx = ex - sx, dy = ey - sy, ox = pose.x - sx, oy = pose.y - sy;
+    const length = dx * dx + dy * dy;
+    const along = (ox * dx + oy * dy) / length;
+    const right = (ox * dy - oy * dx) / length;
+    const oldX = 130 + along * 880 - right * 20;
+    const oldY = 160 + along * 20 + right * 880;
+    const x = 1.72 * (oldX - 102) + 176;
+    const y = 1.72 * (oldY - 49) + 56;
+    return Number.isFinite(x + y) && x >= 0 && x < 2048 && y >= 0 && y < 980 ? { x, y } : null;
+  }
+  function drawLivePin(ip, pose) {
+    let pin = liveMirPins.querySelector('[data-live-ip="' + ip + '"]');
+    const position = projectLivePose(ip, pose);
+    if (!position) { pin?.remove(); return; }
+    if (!pin) {
+      pin = document.createElementNS(svgNamespace, 'g');
+      pin.dataset.liveIp = ip;
+      const robot = robots.find(item => item.name.endsWith(ip.slice(-3))) || { number: ip.slice(-3), color: '#527a6b' };
+      const circle = document.createElementNS(svgNamespace, 'circle');
+      circle.setAttribute('r', '15'); circle.setAttribute('fill', robot.color); circle.setAttribute('stroke', '#fff'); circle.setAttribute('stroke-width', '3');
+      const label = document.createElementNS(svgNamespace, 'text');
+      label.setAttribute('x', '20'); label.setAttribute('y', '5'); label.setAttribute('fill', '#17372d'); label.setAttribute('stroke', '#fff'); label.setAttribute('stroke-width', '4'); label.setAttribute('paint-order', 'stroke'); label.setAttribute('font-size', '20'); label.setAttribute('font-weight', '700'); label.textContent = liveLabels.get(ip);
+      pin.append(circle, label); liveMirPins.append(pin);
+    }
+    pin.setAttribute('transform', 'translate(' + position.x + ' ' + position.y + ') rotate(' + pose.heading + ')');
+  }
+  async function refreshLivePins() {
+    for (const ip of liveLabels.keys()) {
+      try {
+        const response = await fetch('http://127.0.0.1:1886/api/route-editor/position?ip=' + encodeURIComponent(ip), { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+        if (!response.ok) throw new Error('offline');
+        drawLivePin(ip, await response.json());
+      } catch { drawLivePin(ip, { mapId: '' }); }
+    }
+    setTimeout(refreshLivePins, 5000);
+  }
 
   function persist(next, status) {
     try {
@@ -1577,6 +1649,7 @@ const problem = flowProblem(steps, workspace.catalog);
   setWork('amr');
   setSheet(false);
   fitMap();
+  refreshLivePins();
 
 </script>
 </html>
