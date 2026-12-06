@@ -4,6 +4,48 @@
 
 สำหรับงานแยกขวด Singha และ Crystal ดู [แผนเก็บภาพ ตีกรอบ และเทรน YOLO สำหรับ Lab](../updates/2026-12-06-station-a-bottle-dataset.md)
 
+## ตรวจชุดภาพขวดและลองโมเดลจากภาพนิ่ง
+
+เปิด PowerShell ใน `robotics/station-a-vision` และใช้ Python 3.12 ตั้ง virtual environment แยกสำหรับเครื่องมือชุดขวด
+
+```powershell
+$bottleVenv = Join-Path $env:LOCALAPPDATA 'SmartFactory/station-a-bottles-venv'
+python -m venv $bottleVenv
+$bottlePython = Join-Path $bottleVenv 'Scripts/python.exe'
+& $bottlePython -m pip install -r requirements-bottles.txt
+```
+
+### ตรวจไฟล์จาก Label Studio ก่อนส่งไปเทรน
+
+จัดชุด export ให้มี `data.yaml`, `images/train/`, `images/val/`, `labels/train/` และ `labels/val/` หากมีชุด `test` ให้จัดแบบเดียวกัน ตัวอย่าง `data.yaml` สำหรับกรณีที่ไฟล์ export ใช้ ID 0 กับ Singha
+
+```yaml
+train: images/train
+val: images/val
+test: images/test
+names:
+  0: singha
+  1: crystal
+```
+
+ตัดบรรทัด `test` ออกได้สำหรับรอบทดลอง รักษาลำดับคลาสให้ตรงกับ label ที่ Label Studio export เครื่องมือนี้รับพาธแบบโฟลเดอร์ และแก้พาธสัมพัทธ์จากโฟลเดอร์ของ `data.yaml` หรือ `path` ที่ระบุในไฟล์ ตั้งชื่อรูปแบบ `lab-s02_0042.jpg` โดย `lab-s02` เป็นชื่อรอบถ่ายที่ไม่ซ้ำในชุดข้อมูล
+
+```powershell
+& $bottlePython validate_bottle_dataset.py 'D:\StationA\bottles\data.yaml'
+```
+
+ผล JSON มีจำนวนภาพและกรอบแต่ละคลาสต่อ split `OK` และ `REVIEW` ออกด้วย exit 0 กรณี `REVIEW` ให้ตรวจรายการรูปที่ขาด label หรือระบุรอบถ่ายไม่ได้ สำหรับรูปพื้นว่างที่ตรวจแล้วสามารถใส่ไฟล์ `.txt` ว่างคู่กับภาพ `INVALID` ออกด้วย exit 1 เมื่อพบกรอบผิด คลาสผิด ภาพหรือ label ไม่เข้าคู่ หรือรอบถ่ายซ้ำข้ามชุด `ERROR` ออกด้วย exit 2 เมื่ออ่านข้อมูลตั้งต้นไม่ได้ ตรวจกรอบและชื่อยี่ห้อด้วยสายตาก่อนเทรนด้วย
+
+### รันโมเดลที่เทรนเสร็จกับภาพหนึ่งไฟล์
+
+ใช้ไฟล์ `best.pt` ของโมเดล YOLO Detect สองคลาสจากการเทรนของทีม เก็บภาพและโมเดลนอกไฟล์ที่ Git ติดตาม
+
+```powershell
+& $bottlePython predict_bottles.py --model 'D:\StationA\best.pt' --image 'D:\StationA\lab-s03_0001.jpg' --output 'D:\StationA\lab-s03_0001-overlay.jpg'
+```
+
+โปรแกรมเริ่มบน CPU ใช้ `--confidence` ปรับเกณฑ์ขั้นต่ำจากค่าเริ่มต้น `0.25` และใช้ `--device` ระบุอุปกรณ์อื่นเมื่อพร้อม ผล JSON มี `class_name`, `class_id`, `confidence` และพิกัดพิกเซล `box_xyxy` บนภาพต้นฉบับที่จัดทิศทางแล้ว หากไม่พบวัตถุ `detections` จะเป็นลิสต์ว่างและ exit 0 หากโหลดโมเดลหรืออ่านภาพไม่ได้จะได้ `ERROR` และ exit 2 ใช้ภาพพื้นว่าง ขวดเดี่ยว และขวดคู่จากชุดทดสอบเพื่อตรวจผลก่อนเชื่อมภาพสด
+
 ## รันบน Windows
 
 เปิด PowerShell ในโฟลเดอร์นี้ ใช้ Python 3.12 ตามคู่มือสถานี A
