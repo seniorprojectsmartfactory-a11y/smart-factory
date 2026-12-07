@@ -1,5 +1,9 @@
-# Keep captured training and validation images local.
-/train/*/*
-/val/*/*
-!/train/*/.gitkeep
-!/val/*/.gitkeep
+# Keep captured images local while tracking the folder structure.
+/train/**/*
+!/train/**/
+!/train/**/.gitkeep
+/val/**/*
+!/val/**/
+!/val/**/.gitkeep
+/negative/*
+!/negative/.gitkeep

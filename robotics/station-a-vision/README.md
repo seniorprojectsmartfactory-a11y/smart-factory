@@ -15,6 +15,18 @@ $bottlePython = Join-Path $bottleVenv 'Scripts/python.exe'
 & $bottlePython -m pip install -r requirements-bottles.txt
 ```
 
+### ถ่ายภาพและร่างกรอบสำหรับตรวจใน Label Studio
+
+เปิด [Vision QC](http://127.0.0.1:1881/vision-qc-test) ด้วย Edge หรือ Chrome กรอกจำนวนรูปแล้วกด **เริ่มถ่าย** จากนั้นเลือกโฟลเดอร์ปลายทาง หน้าเว็บจะเปิด RealSense RGB หากจำเป็น รอภาพสด และบันทึก JPEG เต็มเฟรมทุก 5 วินาที ใช้ `dataset/negative/` สำหรับฉากที่ไม่มีขวด และเก็บภาพขวดเดี่ยวใต้ `dataset/train/<crystal|singha>/<full|half|empty>/` หรือชุด `val/` จากรอบถ่ายแยก
+
+ใช้ [น้ำหนัก YOLO11n ทางการ](https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt) หาเฉพาะตำแหน่งขวดในภาพขวดเดี่ยว สคริปต์ลองหลายทิศทางแล้วใช้ชื่อโฟลเดอร์ระบุยี่ห้อ ตัวอย่างนี้รันกับชุดภาพที่เก็บใน Capstone และเขียนผลนอก repo
+
+```powershell
+& $bottlePython draft_bottle_boxes.py 'C:\Capstone project 2026\dataset' 'C:\Capstone project 2026\output\bottle-drafts\yolo11n.pt' 'C:\Capstone project 2026\output\bottle-drafts'
+```
+
+เพิ่ม `--pilot` เพื่อทำภาพรวมสำหรับตรวจกรอบตัวอย่าง `drafts.json` เก็บ `source`, `score` และ `result` ให้จับคู่ `source` กับ task เดิม แล้วแนบ `result` เป็น Prediction โดยใช้ชื่อคอนโทรล `label` และภาพ `image` [API นำเข้า Prediction](https://api.labelstud.io/api-reference/api-reference/projects/import-predictions) ตรวจว่ากรอบครอบฝาถึงก้นขวดก่อน Submit และวาดกรอบเองในภาพที่ไม่มีผลร่าง
+
 ### ตรวจไฟล์จาก Label Studio ก่อนส่งไปเทรน
 
 จัดชุด export ให้มี `data.yaml`, `images/train/`, `images/val/`, `labels/train/` และ `labels/val/` หากมีชุด `test` ให้จัดแบบเดียวกัน ตัวอย่าง `data.yaml` สำหรับกรณีที่ไฟล์ export ใช้ ID 0 กับ Singha
