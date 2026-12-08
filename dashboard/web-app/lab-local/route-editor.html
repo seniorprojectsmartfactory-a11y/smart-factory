@@ -48,6 +48,38 @@
   button:disabled{opacity:.47;cursor:default}
   button[aria-pressed="true"]{background:#325247;border-color:#83e3c1;color:#ccffed}
   :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+  .mission-panel{margin:4px clamp(12px,2vw,32px);border:1px solid #d7e1dc;border-radius:14px;background:#fff;color:#18312a;box-shadow:0 3px 12px #12332612;overflow:hidden}
+  .mission-panel>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;list-style:none;font-weight:700}
+  .mission-panel>summary::-webkit-details-marker{display:none}
+  .mission-panel>summary::after{content:"⌄";color:#557167;font-size:1.1rem}
+  .mission-panel[open]>summary::after{content:"⌃"}
+  .mission-heading{display:grid;gap:2px}.mission-heading small{font-size:.78rem;font-weight:450;color:#587168}
+  .mission-state-chip{padding:4px 8px;border-radius:999px;background:#edf3ef;color:#496359;font-size:.76rem;font-weight:650;white-space:nowrap}
+  .mission-panel-body{padding:0 16px 15px;border-top:1px solid #e8eeea}
+  .mission-grid{display:grid;grid-template-columns:minmax(160px,.75fr) minmax(200px,1.25fr);gap:12px;margin-top:13px}
+  .mission-field{display:grid;align-content:start;gap:5px;min-width:0}
+  .mission-field label{font-size:.8rem;font-weight:700;color:#435c52}
+  .mission-field select,.mission-field input{width:100%;min-height:42px;padding:8px 10px;border:1px solid #cbd8d1;border-radius:9px;background:#fbfdfb;color:#18312a;font:inherit}
+  .mission-field select:disabled,.mission-field input:disabled{background:#f0f3f1;color:#7d8984}
+  .mission-count{font-size:.76rem;color:#60746b}
+  .mission-toolbar{display:flex;align-items:center;gap:10px;margin-top:10px}
+  .mission-toolbar button{flex:none;color:#26463a;background:#eef6f1;border-color:#ccded4}
+  .mission-status{font-size:.8rem;color:#536b60}
+  .mission-readonly{margin-top:10px;padding:9px 11px;border-radius:9px;background:#f1f5f2;color:#536b60;font-size:.82rem}
+  .mission-beep{margin-top:12px;padding:12px;border:1px solid #bfd9ca;border-radius:10px;background:#f1faf4}
+  .mission-beep h3{margin:0;color:#214c39;font-size:.95rem}.mission-beep p{margin:4px 0 9px;color:#536b60;font-size:.8rem}
+  .mission-beep-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .mission-beep-buttons button{min-height:43px;background:#277d59;border-color:#277d59;color:#fff;font-weight:700}
+  #mir-beep-status{margin:8px 0 0;min-height:1.2em;font-size:.8rem;color:#536b60}
+  .mission-control{margin-top:12px;padding:12px;border:1px solid #e3c980;border-radius:10px;background:#fff9e9}
+  .mission-control-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700;color:#544619}
+  .mission-control-copy{margin-top:4px;font-size:.8rem;color:#665d3e}
+  .mission-confirm{display:flex;align-items:flex-start;gap:8px;margin:10px 0;font-size:.82rem;color:#4e4a3c}
+  .mission-confirm input{flex:none;width:17px;height:17px;margin:2px 0 0;accent-color:#247557}
+  #mir130-start{width:100%;min-height:44px;border-color:#227553;background:#267b59;color:#fff;font-weight:700}
+  #mir130-start:hover:not(:disabled){background:#1d684a}
+  #mir130-control-status{margin-top:7px;font-size:.8rem;color:#5c5a4b}
+  @media(max-width:700px){.mission-panel{margin:4px 10px}.mission-panel>summary{padding:10px 12px}.mission-panel-body{padding:0 12px 12px}.mission-grid{grid-template-columns:1fr;gap:9px}.mission-toolbar{align-items:flex-start;flex-direction:column}.mission-toolbar button{width:100%}.mission-beep-buttons{grid-template-columns:1fr}}
   .point-button{position:relative;min-height:44px;display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:#303735;border-color:#495450}
   .point-symbol{display:grid;place-items:center;width:26px;height:26px;flex:none;border:1px solid #70c2a6;border-radius:50%;color:#c8fbea;font-size:.78rem;font-weight:750}
   .point-button[aria-pressed="true"] .point-symbol{background:var(--mint);color:#12271f;border-color:var(--mint)}
@@ -151,7 +183,7 @@
 <main>
   <header>
     <div class="brand"><span class="brand-icon"><svg class="icon" aria-hidden="true"><use href="#i-route"/></svg></span><h1>แผนเส้นทาง</h1></div>
-    <div class="badges"><button id="focus-robot" class="badge" aria-label="ซูมไปที่ MiR .112" title="ซูมไปที่ MiR .112">MiR .112</button><span class="badge sim">ข้อมูลสด · ควบคุมจำลอง</span></div>
+    <div class="badges"><button id="focus-robot" class="badge" aria-label="ซูมไปที่ MiR .112" title="ซูมไปที่ MiR .112">MiR .112</button><span class="badge sim">ข้อมูลสด · ทดสอบเสียงจริง</span></div>
   </header>
 <details id="mir-access-audit" style="margin:4px clamp(12px,2vw,32px);padding:5px 9px;border:1px solid #4d7868;border-radius:9px;background:#182822;color:#f3faf7">
   <summary style="cursor:pointer;font-weight:650">MiR Access &amp; Permission · สถานะการเชื่อมต่อ <span id="mir-gateway-mode" style="float:right;color:#9edcc4">กำลังตรวจสอบ Gateway…</span></summary>
@@ -195,9 +227,11 @@
     fetch('http://127.0.0.1:1886/health', { cache: 'no-store', signal: AbortSignal.timeout(12000) })
       .then(response => response.json())
       .then(health => {
-        gatewayMode.textContent = health.missionStartEnabled ? 'MiR 130: เริ่ม Mission ที่มีอยู่ได้' : 'Gateway: READ-ONLY';
+        gatewayMode.textContent = health.missionStartEnabled ? 'MiR 130: เริ่ม Mission · Beep ทั้งคู่'
+          : health.soundTestEnabled ? 'Beep จริงเปิด · Mission ปกติปิด' : 'Gateway: READ-ONLY';
         note.textContent = health.missionStartEnabled
-          ? 'เปิดเฉพาะการเพิ่ม Mission ที่มีอยู่ใน MiR 130 · ต้องยืนยันก่อนส่ง · Joystick และ MiR 112 ยังอ่านอย่างเดียว'
+          ? 'เริ่ม Mission ปกติได้เฉพาะ .130 · Beep ทดสอบ 1 วินาทีเปิดแยกสำหรับ .112/.130 · ไม่มีคำสั่ง Joystick'
+          : health.soundTestEnabled ? 'เปิดคำสั่งเสียง Beep 1 วินาทีเท่านั้น · Mission ปกติและ Joystick ยังปิด'
           : 'ระบบแสดงข้อมูลจริง · Gateway ยังเป็น READ-ONLY';
       })
       .catch(() => { gatewayMode.textContent = 'Gateway: ตรวจสอบไม่ได้'; });
@@ -207,34 +241,69 @@
   });
 })();
 </script>
-<details id="mir-live-missions" style="margin:4px clamp(12px,2vw,32px);padding:6px 10px;border:1px solid #a2b9b0;border-radius:9px;background:#fff;color:#18312a">
-  <summary style="cursor:pointer;font-weight:600">Mission บน MiR .112 และ .130 · ดูรายการ / เริ่มภารกิจที่มีอยู่บน .130</summary>
-  <p id="mir-live-status" role="status"></p>
-  <label for="mir-live-robot">เลือกหุ่นยนต์เพื่อดูรายการ Mission</label>
-  <select id="mir-live-robot" style="display:block;width:100%;margin:5px 0;padding:7px">
-    <option value="192.168.242.112">MiR S1300 · .112</option>
-    <option value="192.168.242.130" selected>MiR S1299 · .130</option>
-  </select>
-  <label for="mir-live-search">ค้นหา Mission ตามชื่อ</label>
-  <input id="mir-live-search" type="search" placeholder="พิมพ์ชื่อ Mission เพื่อกรองรายการ" autocomplete="off" style="display:block;width:100%;margin:5px 0;padding:8px">
-  <button id="mir-live-reload" type="button">โหลดรายการใหม่</button>
-  <ul id="mir-live-list" style="max-height:220px;overflow:auto"></ul>
-  <section id="mir130-control" hidden aria-label="ควบคุม Mission ของ MiR 130" style="border-top:1px solid #cad5d0;margin-top:10px;padding-top:10px">
-    <strong>สั่งเริ่ม Mission จริง · MiR 130</strong>
-    <p>ใช้ได้เมื่อหุ่นอยู่สถานะ Ready/Idle และไม่มี Mission ค้างในคิวเท่านั้น</p>
-    <label for="mir130-mission">Mission ที่มีอยู่ใน MiR</label>
-    <select id="mir130-mission" style="display:block;width:100%;margin:5px 0;padding:7px"></select>
-    <label for="mir130-confirm">พิมพ์ START MIR 130 เพื่อยืนยันคำสั่ง</label>
-    <input id="mir130-confirm" type="text" autocomplete="off" style="display:block;width:100%;margin:5px 0;padding:7px">
-    <button id="mir130-start" type="button" disabled>เริ่ม Mission จริง</button>
-    <p id="mir130-control-status" role="status" aria-live="polite"></p>
-  </section>
+<details id="mir-live-missions" class="mission-panel">
+  <summary>
+    <span class="mission-heading"><span>Mission Center</span><small>ดูภารกิจของ MiR .112 / .130</small></span>
+    <span id="mir-live-heading-status" class="mission-state-chip">เลือกหุ่นยนต์</span>
+  </summary>
+  <div class="mission-panel-body">
+    <div class="mission-grid">
+      <div class="mission-field">
+        <label for="mir-live-robot">1 · เลือกหุ่นยนต์</label>
+        <select id="mir-live-robot">
+          <option value="192.168.242.112">MiR S1300 · .112</option>
+          <option value="192.168.242.130" selected>MiR S1299 · .130</option>
+        </select>
+      </div>
+      <div class="mission-field">
+        <label for="mir-live-search">2 · ค้นหาภารกิจ</label>
+        <input id="mir-live-search" type="search" placeholder="พิมพ์ชื่อ Mission เช่น Charge" autocomplete="off" disabled>
+      </div>
+      <div class="mission-field" style="grid-column:1/-1">
+        <label for="mir130-mission">เลือก Mission</label>
+        <select id="mir130-mission" disabled>
+          <option value="">กด “โหลดรายการ” เพื่อเริ่ม</option>
+        </select>
+        <span id="mir-live-count" class="mission-count">ยังไม่ได้โหลดรายการ Mission</span>
+      </div>
+    </div>
+    <div class="mission-toolbar">
+      <button id="mir-live-reload" type="button">โหลด / รีเฟรชรายการ Mission</button>
+      <p id="mir-live-status" class="mission-status" role="status" aria-live="polite">เลือกหุ่นยนต์ แล้วโหลดรายการ Mission</p>
+    </div>
+    <p id="mir-live-readonly" class="mission-readonly" hidden></p>
+    <section class="mission-beep" aria-labelledby="mir-beep-title">
+      <h3 id="mir-beep-title">ทดสอบเสียง Beep · 1 วินาที</h3>
+      <p>ใช้เสียงในตัวหุ่นระดับเสียง 40% · สั่งเฉพาะตอน Ready/Idle และคิวว่าง · ไม่มีการเคลื่อนที่</p>
+      <div class="mission-beep-buttons">
+        <button type="button" data-beep-robot="192.168.242.112" disabled>🔔 Beep MiR .112</button>
+        <button type="button" data-beep-robot="192.168.242.130" disabled>🔔 Beep MiR .130</button>
+      </div>
+      <p id="mir-beep-status" role="status" aria-live="polite">กำลังตรวจสอบสิทธิ์และสถานะหุ่นยนต์…</p>
+    </section>
+    <section id="mir130-control" class="mission-control" hidden aria-label="เริ่ม Mission บน MiR .130">
+      <div class="mission-control-head">
+        <span>3 · เริ่ม Mission บน MiR .130</span>
+        <span id="mir-live-robot-state" class="mission-state-chip">กำลังอ่านสถานะ</span>
+      </div>
+      <p class="mission-control-copy">เริ่มได้เมื่อหุ่นอยู่ Ready/Idle และไม่มีงานหรือการควบคุมอื่นค้างอยู่ Gateway จะตรวจคิวอีกครั้งก่อนส่ง</p>
+      <label class="mission-confirm" for="mir130-confirm">
+        <input id="mir130-confirm" type="checkbox">
+        <span>ฉันตรวจสอบชื่อหุ่นและ Mission ที่เลือกแล้ว และพื้นที่พร้อมให้หุ่นเริ่มเคลื่อนที่</span>
+      </label>
+      <button id="mir130-start" type="button" disabled>เริ่ม Mission ที่เลือก</button>
+      <p id="mir130-control-status" role="status" aria-live="polite"></p>
+    </section>
+  </div>
 </details>
 <script>
 (() => {
   const panel = document.getElementById('mir-live-missions');
   const status = document.getElementById('mir-live-status');
-  const list = document.getElementById('mir-live-list');
+  const headingStatus = document.getElementById('mir-live-heading-status');
+  const robotState = document.getElementById('mir-live-robot-state');
+  const count = document.getElementById('mir-live-count');
+  const readonlyNote = document.getElementById('mir-live-readonly');
   const reload = document.getElementById('mir-live-reload');
   const robotPicker = document.getElementById('mir-live-robot');
   const missionSearch = document.getElementById('mir-live-search');
@@ -243,26 +312,36 @@
   const confirmation = document.getElementById('mir130-confirm');
   const startButton = document.getElementById('mir130-start');
   const controlStatus = document.getElementById('mir130-control-status');
+  const beepStatus = document.getElementById('mir-beep-status');
+  const beepButtons = [...document.querySelectorAll('[data-beep-robot]')];
+  let beepEnabled = false;
+  const beepReady = new Map();
   let loaded = false;
   let currentMissions = [];
+  let robotReady = false;
   const robotLabel = ip => ip === '192.168.242.112' ? 'MiR .112' : 'MiR .130';
-  const confirmationText = () => robotPicker.value === '192.168.242.130' ? 'START MIR 130' : '';
+
+  function updateStartButton() {
+    startButton.disabled = robotPicker.value !== '192.168.242.130'
+      || !robotReady || !confirmation.checked || !missionPicker.value;
+  }
 
   function renderMissions() {
     const query = missionSearch.value.trim().toLocaleLowerCase();
-    const filtered = currentMissions.filter(mission => mission.name.toLocaleLowerCase().includes(query));
-    list.replaceChildren();
+    const filtered = currentMissions.filter(mission => String(mission.name).toLocaleLowerCase().includes(query));
+    const previousId = missionPicker.value;
     missionPicker.replaceChildren();
-    missionPicker.add(new Option('— เลือก Mission ก่อนเริ่ม —', ''));
+    missionPicker.add(new Option(filtered.length ? '— เลือก Mission —' : 'ไม่พบ Mission ที่ตรงกับคำค้น', ''));
     for (const mission of filtered) {
-      const item = document.createElement('li');
-      item.textContent = mission.name;
-      list.append(item);
       missionPicker.add(new Option(mission.name, mission.id));
     }
-    status.textContent = robotLabel(robotPicker.value) + ' · พบ ' + filtered.length
-      + ' จาก ' + currentMissions.length + ' Mission';
-    startButton.disabled = confirmation.value !== confirmationText() || !missionPicker.value;
+    if (filtered.some(mission => mission.id === previousId)) missionPicker.value = previousId;
+    missionSearch.disabled = currentMissions.length === 0;
+    missionPicker.disabled = filtered.length === 0;
+    count.textContent = query
+      ? 'พบ ' + filtered.length + ' จาก ' + currentMissions.length + ' Mission'
+      : 'ทั้งหมด ' + currentMissions.length + ' Mission';
+    updateStartButton();
   }
 
   async function loadMissions() {
@@ -270,6 +349,13 @@
     reload.disabled = true;
     const robotIp = robotPicker.value;
     const label = robotLabel(robotIp);
+    robotReady = false;
+    control.hidden = true;
+    readonlyNote.hidden = true;
+    confirmation.checked = false;
+    updateStartButton();
+    headingStatus.textContent = 'กำลังเชื่อมต่อ ' + label;
+    robotState.textContent = 'กำลังอ่านสถานะ';
     status.textContent = 'กำลังอ่านรายการ Mission ของ ' + label + ' ผ่าน Gateway';
     try {
       const response = await fetch('http://127.0.0.1:1886/api/route-editor/missions?ip=' + encodeURIComponent(robotIp), {
@@ -278,24 +364,66 @@
       });
       const data = await response.json();
       if (!response.ok) {
+        currentMissions = [];
+        renderMissions();
+        headingStatus.textContent = 'ยังเชื่อมต่อไม่ได้';
+        robotState.textContent = 'ไม่พร้อม';
         status.textContent = data.error === 'account_missing'
           ? 'ยังไม่มีบัญชีของ ' + label
           : 'อ่านรายการจาก ' + label + ' ไม่สำเร็จ' + (data.status ? ' (HTTP ' + data.status + ')' : '');
         return;
       }
-      currentMissions = data.missions;
+      currentMissions = Array.isArray(data.missions) ? data.missions : [];
       renderMissions();
-      try {
-        const healthResponse = await fetch('http://127.0.0.1:1886/health', { cache: 'no-store' });
-        const health = await healthResponse.json();
-        const canStart = robotIp === '192.168.242.130' && health.missionStartEnabled && data.missions.length;
-        control.hidden = !canStart;
-        list.hidden = Boolean(canStart);
-        if (robotIp === '192.168.242.112') controlStatus.textContent = 'เชื่อม .112 แล้ว · ขณะนี้เปิดดู Mission ได้; คำสั่งเริ่มยังจำกัดไว้ที่ .130';
-        else if (!health.missionStartEnabled) controlStatus.textContent = 'Gateway ยังปิดการควบคุมจริง';
-      } catch { control.hidden = true; }
+      const [healthResult, positionResult] = await Promise.allSettled([
+        fetch('http://127.0.0.1:1886/health', { cache: 'no-store', signal: AbortSignal.timeout(8000) }),
+        fetch('http://127.0.0.1:1886/api/route-editor/position?ip=' + encodeURIComponent(robotIp), { cache: 'no-store', signal: AbortSignal.timeout(8000) }),
+      ]);
+      const healthResponse = healthResult.status === 'fulfilled' ? healthResult.value : null;
+      const positionResponse = positionResult.status === 'fulfilled' ? positionResult.value : null;
+      const health = healthResponse?.ok ? await healthResponse.json() : {};
+      const position = positionResponse?.ok ? await positionResponse.json() : null;
+      const state = String(position?.state || 'Unknown');
+      robotReady = ['ready', 'idle'].includes(state.trim().toLowerCase());
+      const battery = Number(position?.battery);
+      robotState.textContent = state + (Number.isFinite(battery) ? ' · แบต ' + Math.round(battery) + '%' : '');
+      robotState.dataset.state = robotReady ? 'ready' : 'unknown';
+      headingStatus.textContent = label + ' · ' + state;
+      beepEnabled = health.soundTestEnabled === true;
+      for (const robot of health.robotStates || []) {
+        beepReady.set(robot.ip, ['ready', 'idle'].includes(String(robot.state || '').trim().toLowerCase()) && !robot.joystickOwner);
+      }
+      for (const button of beepButtons) button.disabled = !beepEnabled || !beepReady.get(button.dataset.beepRobot);
+      beepStatus.textContent = !beepEnabled
+        ? 'เสียงทดสอบยังปิดอยู่หรือสิทธิ์ API ไม่ครบ'
+        : beepButtons.map(button => {
+          const ip = button.dataset.beepRobot;
+          const statusRow = (health.robotStates || []).find(robot => robot.ip === ip);
+          return robotLabel(ip) + ': ' + (beepReady.get(ip) ? 'พร้อม' : (statusRow?.state || 'ไม่พร้อม'));
+        }).join(' · ');
+      status.textContent = currentMissions.length
+        ? 'โหลดรายการแล้ว · เลือก Mission จากเมนู หรือพิมพ์ค้นหาชื่อ'
+        : 'หุ่นนี้ยังไม่มี Mission ในรายการ';
+      const canControl130 = robotIp === '192.168.242.130' && health.missionStartEnabled === true && currentMissions.length > 0;
+      control.hidden = !canControl130;
+      readonlyNote.hidden = canControl130;
+      if (robotIp === '192.168.242.112') {
+        readonlyNote.textContent = 'MiR .112 เชื่อมต่อแล้ว · ใช้ค้นหาและดู Mission ได้ ส่วนปุ่มเริ่มภารกิจเปิดไว้เฉพาะ .130';
+      } else if (!canControl130) {
+        readonlyNote.textContent = 'Gateway ยังไม่เปิดการเริ่ม Mission · แสดงข้อมูลและรายการที่อ่านได้เท่านั้น';
+      }
+      if (canControl130) {
+        controlStatus.textContent = robotReady
+          ? 'สถานะพร้อม · Gateway จะตรวจสถานะและคิวซ้ำก่อนส่งคำสั่ง'
+          : 'ยังเริ่มไม่ได้ · สถานะปัจจุบันคือ ' + state + ' (ต้องเป็น Ready หรือ Idle)';
+      }
+      updateStartButton();
       loaded = true;
     } catch {
+      currentMissions = [];
+      renderMissions();
+      headingStatus.textContent = 'เชื่อมต่อไม่ได้';
+      robotState.textContent = 'ไม่พร้อม';
       status.textContent = 'ติดต่อบริการอ่านรายการ Mission ที่พอร์ต 1886 ไม่ได้';
     } finally {
       reload.disabled = false;
@@ -303,26 +431,59 @@
   }
 
   panel.addEventListener('toggle', () => { if (panel.open && !loaded) loadMissions(); });
+  async function sendBeep(ip, button) {
+    if (!beepEnabled || !beepReady.get(ip) || button.disabled) return;
+    const label = robotLabel(ip);
+    if (!window.confirm('ส่งเสียง Beep สั้น 1 วินาที ไปยัง ' + label + ' ใช่หรือไม่? หุ่นยนต์จะไม่เคลื่อนที่')) return;
+    beepButtons.forEach(item => { item.disabled = true; });
+    beepStatus.textContent = 'กำลังตรวจคิวและส่งเสียงไปยัง ' + label + '…';
+    try {
+      const response = await fetch('http://127.0.0.1:1886/api/route-editor/beep', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ robotIp: ip, confirmation: ip.endsWith('.112') ? 'BEEP MIR 112' : 'BEEP MIR 130' }),
+        cache: 'no-store',
+        signal: AbortSignal.timeout(30000),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        beepStatus.textContent = result.error === 'robot_not_idle'
+          ? 'ไม่ส่งเสียง: ' + label + ' ต้องอยู่ Ready/Idle (' + result.state + ')'
+          : result.error === 'robot_busy' ? 'ไม่ส่งเสียง: ' + label + ' มีคิวงานหรือ joystick กำลังใช้งาน'
+          : result.error === 'cooldown' ? 'รอสักครู่ก่อนส่ง Beep ซ้ำ'
+          : result.error === 'permission_missing' ? 'บัญชีของ ' + label + ' ไม่มีสิทธิ์ Mission/Sound/Queue ครบ'
+          : result.error === 'beep_mission_unsafe' ? 'ปฏิเสธ: Mission Beep ในหุ่นไม่ตรงกับ sound-only 1 วินาทีที่กำหนด'
+          : 'ส่งเสียงไม่สำเร็จ (' + (result.error || response.status) + ')';
+        return;
+      }
+      beepStatus.textContent = 'ส่งเสียง Beep 1 วินาทีไปยัง ' + label + ' แล้ว · คิว #' + (result.queueId ?? 'รับคำสั่งแล้ว');
+      loaded = false;
+      await loadMissions();
+    } catch {
+      beepStatus.textContent = 'ติดต่อ Gateway ไม่ได้ · ยังยืนยันผลการส่งเสียงไม่ได้';
+    } finally {
+      for (const item of beepButtons) item.disabled = !beepEnabled || !beepReady.get(item.dataset.beepRobot);
+    }
+  }
+  beepButtons.forEach(button => button.addEventListener('click', () => sendBeep(button.dataset.beepRobot, button)));
   reload.addEventListener('click', loadMissions);
   missionSearch.addEventListener('input', renderMissions);
   robotPicker.addEventListener('change', () => {
     loaded = false;
     currentMissions = [];
     missionSearch.value = '';
-    list.hidden = false;
     control.hidden = true;
-    confirmation.value = '';
-    startButton.disabled = true;
+    readonlyNote.hidden = true;
+    missionPicker.replaceChildren(new Option('กำลังโหลดรายการ…', ''));
+    missionPicker.disabled = true;
+    count.textContent = 'กำลังโหลดรายการ Mission';
+    confirmation.checked = false;
     loadMissions();
   });
-  confirmation.addEventListener('input', () => {
-    startButton.disabled = confirmation.value !== confirmationText() || !missionPicker.value;
-  });
-  missionPicker.addEventListener('change', () => {
-    startButton.disabled = confirmation.value !== confirmationText() || !missionPicker.value;
-  });
+  confirmation.addEventListener('change', updateStartButton);
+  missionPicker.addEventListener('change', updateStartButton);
   startButton.addEventListener('click', async () => {
-    if (robotPicker.value !== '192.168.242.130' || confirmation.value !== confirmationText() || !missionPicker.value) return;
+    if (robotPicker.value !== '192.168.242.130' || !robotReady || !confirmation.checked || !missionPicker.value) return;
     const selectedName = missionPicker.selectedOptions[0]?.textContent || 'Mission';
     if (!window.confirm('ยืนยันส่ง Mission จริง "' + selectedName + '" ไปยัง MiR 130 ใช่หรือไม่? หุ่นยนต์อาจเริ่มเคลื่อนที่ทันที')) return;
     startButton.disabled = true;
@@ -331,7 +492,7 @@
       const response = await fetch('http://127.0.0.1:1886/api/route-editor/mission-start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ robotIp: '192.168.242.130', missionId: missionPicker.value, confirmation: confirmation.value }),
+        body: JSON.stringify({ robotIp: '192.168.242.130', missionId: missionPicker.value, confirmation: 'START MIR 130' }),
         cache: 'no-store',
         signal: AbortSignal.timeout(12000),
       });
@@ -346,11 +507,11 @@
         return;
       }
       controlStatus.textContent = 'MiR 130 รับ Mission "' + result.missionName + '" แล้ว · คิว #' + result.queueId;
-      confirmation.value = '';
+      confirmation.checked = false;
     } catch {
       controlStatus.textContent = 'ติดต่อ Gateway ไม่ได้ จึงยังยืนยันการส่งคำสั่งไม่ได้';
     } finally {
-      startButton.disabled = confirmation.value !== confirmationText() || !missionPicker.value;
+      updateStartButton();
     }
   });
 })();

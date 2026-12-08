@@ -2,6 +2,8 @@
 
 พื้นที่ซอร์สและแผนงานหน้าควบคุม AMR ของทีม Dashboard
 
+หน้า Route Lab เชื่อม MiR .112 และ .130 ผ่าน local gateway ที่ `127.0.0.1:1886` อ่านสถานะ/แผนที่ได้ทั้งสองตัว การเริ่ม Mission ปกติยังจำกัดไว้ที่ .130 ส่วนปุ่มทดสอบเสียง Beep จะสร้าง Mission ซ่อนชื่อ `Dashboard Beep 1s` ที่มีเฉพาะ `sound` 1 วินาที, `wait` และ `sound_stop` จากนั้นส่งเข้าคิวเมื่อหุ่น Ready/Idle, ไม่มีงานค้าง และไม่มี joystick คุม เปิดใช้เฉพาะเครื่องด้วย `MIR_SOUND_TEST_ENABLED=true` ใน `.env`; ค่าตัวอย่างใน [`.env.example`](../../.env.example) ปิดไว้โดยค่าเริ่มต้น
+
 | ฟังก์ชัน | ซอร์สและสถานะใน repo |
 |---|---|
 | Save Mission / Route Editor | [ต้นแบบหน้าวางเส้นทาง](curve-preview.html) และ [flow](../../database/node-red/amr-lab/amr-route-editor.flow.json) มีหน้าวาดเส้นทาง งานบันทึกภารกิจลงฐานกลางอยู่ในแผน |
