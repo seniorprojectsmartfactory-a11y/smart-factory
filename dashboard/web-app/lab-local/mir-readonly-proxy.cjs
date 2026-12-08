@@ -171,7 +171,13 @@ createServer(async (request, response) => {
       if (body.robotIp !== '192.168.242.130' || body.confirmation !== 'START MIR 130') {
         return reply(response, 400, { error: 'confirmation_required' }, true);
       }
-      if (typeof body.missionId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.missionId)) {
+      // MiR mission GUIDs are not always RFC UUIDs (built-in IDs use values such
+      // as "mirconst-guid-0000-0001-actionlist00"). Accept safe opaque IDs here;
+      // the exact ID is then authorized only if it exists in this robot's live
+      // /missions response below.
+      if (typeof body.missionId !== 'string'
+        || body.missionId.length > 128
+        || !/^[A-Za-z0-9_-]+$/.test(body.missionId)) {
         return reply(response, 400, { error: 'invalid_mission' }, true);
       }
 
@@ -193,7 +199,7 @@ createServer(async (request, response) => {
         return reply(response, 409, { error: 'robot_busy' }, true);
       }
       const mission = Array.isArray(missions) && missions.find(item => item?.guid === body.missionId);
-      if (!mission) return reply(response, 404, { error: 'mission_not_found' }, true);
+      if (!mission) return reply(response, 404, { error: 'mission_not_found', message: 'Mission ID is not in the live MiR mission list' }, true);
 
       const result = await fetch('http://192.168.242.130/api/v2.0.0/mission_queue', {
         method: 'POST',

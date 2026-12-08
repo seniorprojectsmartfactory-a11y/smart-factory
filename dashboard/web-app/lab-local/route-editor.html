@@ -215,6 +215,8 @@
     <option value="192.168.242.112">MiR S1300 · .112</option>
     <option value="192.168.242.130" selected>MiR S1299 · .130</option>
   </select>
+  <label for="mir-live-search">ค้นหา Mission ตามชื่อ</label>
+  <input id="mir-live-search" type="search" placeholder="พิมพ์ชื่อ Mission เพื่อกรองรายการ" autocomplete="off" style="display:block;width:100%;margin:5px 0;padding:8px">
   <button id="mir-live-reload" type="button">โหลดรายการใหม่</button>
   <ul id="mir-live-list" style="max-height:220px;overflow:auto"></ul>
   <section id="mir130-control" hidden aria-label="ควบคุม Mission ของ MiR 130" style="border-top:1px solid #cad5d0;margin-top:10px;padding-top:10px">
@@ -235,14 +237,33 @@
   const list = document.getElementById('mir-live-list');
   const reload = document.getElementById('mir-live-reload');
   const robotPicker = document.getElementById('mir-live-robot');
+  const missionSearch = document.getElementById('mir-live-search');
   const control = document.getElementById('mir130-control');
   const missionPicker = document.getElementById('mir130-mission');
   const confirmation = document.getElementById('mir130-confirm');
   const startButton = document.getElementById('mir130-start');
   const controlStatus = document.getElementById('mir130-control-status');
   let loaded = false;
+  let currentMissions = [];
   const robotLabel = ip => ip === '192.168.242.112' ? 'MiR .112' : 'MiR .130';
   const confirmationText = () => robotPicker.value === '192.168.242.130' ? 'START MIR 130' : '';
+
+  function renderMissions() {
+    const query = missionSearch.value.trim().toLocaleLowerCase();
+    const filtered = currentMissions.filter(mission => mission.name.toLocaleLowerCase().includes(query));
+    list.replaceChildren();
+    missionPicker.replaceChildren();
+    missionPicker.add(new Option('— เลือก Mission ก่อนเริ่ม —', ''));
+    for (const mission of filtered) {
+      const item = document.createElement('li');
+      item.textContent = mission.name;
+      list.append(item);
+      missionPicker.add(new Option(mission.name, mission.id));
+    }
+    status.textContent = robotLabel(robotPicker.value) + ' · พบ ' + filtered.length
+      + ' จาก ' + currentMissions.length + ' Mission';
+    startButton.disabled = confirmation.value !== confirmationText() || !missionPicker.value;
+  }
 
   async function loadMissions() {
     if (reload.disabled) return;
@@ -262,21 +283,14 @@
           : 'อ่านรายการจาก ' + label + ' ไม่สำเร็จ' + (data.status ? ' (HTTP ' + data.status + ')' : '');
         return;
       }
-      list.replaceChildren();
-      missionPicker.replaceChildren();
-      missionPicker.add(new Option('— เลือก Mission ก่อนเริ่ม —', ''));
-      for (const mission of data.missions) {
-        const item = document.createElement('li');
-        item.textContent = mission.name;
-        list.append(item);
-        missionPicker.add(new Option(mission.name, mission.id));
-      }
-      status.textContent = label + ' อ่านได้ ' + data.missions.length + ' รายการ';
+      currentMissions = data.missions;
+      renderMissions();
       try {
         const healthResponse = await fetch('http://127.0.0.1:1886/health', { cache: 'no-store' });
         const health = await healthResponse.json();
         const canStart = robotIp === '192.168.242.130' && health.missionStartEnabled && data.missions.length;
         control.hidden = !canStart;
+        list.hidden = Boolean(canStart);
         if (robotIp === '192.168.242.112') controlStatus.textContent = 'เชื่อม .112 แล้ว · ขณะนี้เปิดดู Mission ได้; คำสั่งเริ่มยังจำกัดไว้ที่ .130';
         else if (!health.missionStartEnabled) controlStatus.textContent = 'Gateway ยังปิดการควบคุมจริง';
       } catch { control.hidden = true; }
@@ -290,8 +304,12 @@
 
   panel.addEventListener('toggle', () => { if (panel.open && !loaded) loadMissions(); });
   reload.addEventListener('click', loadMissions);
+  missionSearch.addEventListener('input', renderMissions);
   robotPicker.addEventListener('change', () => {
     loaded = false;
+    currentMissions = [];
+    missionSearch.value = '';
+    list.hidden = false;
     control.hidden = true;
     confirmation.value = '';
     startButton.disabled = true;
@@ -322,6 +340,8 @@
         controlStatus.textContent = result.error === 'robot_not_idle'
           ? 'ไม่ส่งคำสั่ง: MiR 130 ไม่ได้อยู่ในสถานะ Ready/Idle (' + result.state + ')'
           : result.error === 'robot_busy' ? 'ไม่ส่งคำสั่ง: หุ่นกำลังถูกใช้งานหรือมี Mission ในคิว'
+          : result.error === 'mission_not_found' ? 'Mission นี้ไม่มีอยู่ในรายการปัจจุบันของ MiR 130 · โหลดรายการใหม่แล้วเลือกอีกครั้ง'
+          : result.error === 'invalid_mission' ? 'รหัส Mission ใช้รูปแบบที่ MiR นี้ไม่รองรับ'
           : 'MiR ไม่รับคำสั่ง (' + (result.error || response.status) + ')';
         return;
       }
