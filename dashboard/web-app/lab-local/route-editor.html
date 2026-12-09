@@ -565,7 +565,7 @@
           <path id="route" fill="none" stroke="#43c9a5" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" pointer-events="none"/>
           <path id="preview-path" fill="none" stroke="#259c80" stroke-width="4" stroke-linecap="round" vector-effect="non-scaling-stroke" pointer-events="none" hidden/>
           <g id="fleet-pins"></g>
-<g id="live-mir-pins" pointer-events="none"></g>
+<g id="live-mir-pins" pointer-events="none" role="group" aria-label="Approximate live MiR positions"></g>
           <g id="markers"></g>
           <g id="flow-robots" pointer-events="none"></g>
           <g id="preview-robot" pointer-events="none" hidden>
@@ -1302,8 +1302,8 @@
   // Keep existing route-map design. Live pins are drawn only when the robot map
   // matches a previously recorded Floor 9 calibration.
   const liveCalibrations = new Map([
-    ['192.168.242.112', { mapId: 'f1a3e4c9-b95f-11f0-95c3-0001299a3e90', anchor: [[4, 30], [48, 29]] }],
-    ['192.168.242.130', { mapId: '15b69c6d-9e08-11f0-92e7-0001299a3e90', anchor: [[10, 20], [54, 19]] }],
+    ['192.168.242.112', { mapId: 'f1a3e4c9-b95f-11f0-95c3-0001299a3e90', anchor: [[3.51196, 46.926733], [71.180028, 45.413835]] }],
+    ['192.168.242.130', { mapId: '15b69c6d-9e08-11f0-92e7-0001299a3e90', anchor: [[46.820227, 95.039205], [114.392159, 92.047727]] }],
   ]);
   const liveLabels = new Map([
     ['192.168.242.112', 'MiR .112'], ['192.168.242.130', 'MiR .130'],
@@ -1318,8 +1318,9 @@
     const right = (ox * dy - oy * dx) / length;
     const oldX = 130 + along * 880 - right * 20;
     const oldY = 160 + along * 20 + right * 880;
-    const x = 1.72 * (oldX - 102) + 176;
-    const y = 1.72 * (oldY - 49) + 56;
+    // Approximate fit from the legacy scan to the clean Floor 9 drawing.
+    const x = 1.744 * (oldX - 102) + 176;
+    const y = 1.735 * (oldY - 49) + 56;
     return Number.isFinite(x + y) && x >= 0 && x < 2048 && y >= 0 && y < 980 ? { x, y } : null;
   }
   function drawLivePin(ip, pose) {
@@ -1333,10 +1334,13 @@
       const circle = document.createElementNS(svgNamespace, 'circle');
       circle.setAttribute('r', '15'); circle.setAttribute('fill', robot.color); circle.setAttribute('stroke', '#fff'); circle.setAttribute('stroke-width', '3');
       const label = document.createElementNS(svgNamespace, 'text');
-      label.setAttribute('x', '20'); label.setAttribute('y', '5'); label.setAttribute('fill', '#17372d'); label.setAttribute('stroke', '#fff'); label.setAttribute('stroke-width', '4'); label.setAttribute('paint-order', 'stroke'); label.setAttribute('font-size', '20'); label.setAttribute('font-weight', '700'); label.textContent = liveLabels.get(ip);
+      const labelOnLeft = ip === '192.168.242.130';
+      label.setAttribute('x', labelOnLeft ? '-20' : '20');
+      label.setAttribute('text-anchor', labelOnLeft ? 'end' : 'start');
+      label.setAttribute('y', '5'); label.setAttribute('fill', '#17372d'); label.setAttribute('stroke', '#fff'); label.setAttribute('stroke-width', '4'); label.setAttribute('paint-order', 'stroke'); label.setAttribute('font-size', '20'); label.setAttribute('font-weight', '700'); label.textContent = liveLabels.get(ip);
       pin.append(circle, label); liveMirPins.append(pin);
     }
-    pin.setAttribute('transform', 'translate(' + position.x + ' ' + position.y + ') rotate(' + pose.heading + ')');
+    pin.setAttribute('transform', 'translate(' + position.x + ' ' + position.y + ')');
   }
   async function refreshLivePins() {
     await Promise.all([...liveLabels.keys()].map(async ip => {
