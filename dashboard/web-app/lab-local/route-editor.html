@@ -17,6 +17,18 @@
   .badge{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #48514f;border-radius:999px;font-size:.8rem;white-space:nowrap;color:#e7eeec}
   .badge.sim{border-color:#365e51;background:#234238;color:#a1f3d8}
   .badge.sim::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--mint)}
+  .route-workspace{display:flex;flex:1;flex-direction:column;min-height:0}
+  .mir-panels{flex:none;min-width:0}
+  .mir-access-panel{margin:4px clamp(12px,2vw,32px);padding:0 12px;border:1px solid #4d7868;border-radius:12px;background:#182822;color:#f3faf7}
+  .mir-access-panel[open]{padding-bottom:10px}
+  .mir-access-panel>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;font-weight:650}
+  .mir-access-heading{display:grid;gap:2px;min-width:0}
+  #mir-gateway-mode{color:#9edcc4;font-size:.8rem}
+  .mir-connections{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:3px;font-size:.78rem;font-weight:500}
+  .mir-connection{display:inline-flex;align-items:center;gap:4px;color:#bed2ca}
+  .mir-connection::before{content:"";width:6px;height:6px;flex:none;border-radius:50%;background:currentColor}
+  .mir-connection[data-state="connected"]{color:#9df0c9}
+  .mir-connection[data-state="unreachable"]{color:#ffc1b8}
   .layout{--tray:clamp(285px,28vw,348px);position:relative;min-height:0;flex:1;display:grid;grid-template-columns:minmax(0,1fr) var(--tray);gap:16px;background:#e8ede9;border-radius:24px 24px 0 0;padding:14px}
   .map-frame{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;isolation:isolate}
   .map-surface{flex:1;min-height:0;position:relative;border-radius:16px;overflow:hidden;background:#edf1ed}
@@ -49,10 +61,11 @@
   button[aria-pressed="true"]{background:#325247;border-color:#83e3c1;color:#ccffed}
   :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
   .mission-panel{margin:4px clamp(12px,2vw,32px);border:1px solid #d7e1dc;border-radius:14px;background:#fff;color:#18312a;box-shadow:0 3px 12px #12332612;overflow:hidden}
-  .mission-panel>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;list-style:none;font-weight:700}
-  .mission-panel>summary::-webkit-details-marker{display:none}
-  .mission-panel>summary::after{content:"⌄";color:#557167;font-size:1.1rem}
-  .mission-panel[open]>summary::after{content:"⌃"}
+  .mission-panel>summary{display:flex;align-items:center;gap:12px;padding:13px 16px;font-weight:700}
+  .mir-panels>details>summary{list-style:none}
+  .mir-panels>details>summary::-webkit-details-marker{display:none}
+  .mir-panels>details>summary::after{content:"";flex:none;width:7px;height:7px;margin-left:auto;margin-right:3px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px)}
+  .mir-panels>details[open]>summary::after{transform:rotate(225deg) translateY(-2px)}
   .mission-heading{display:grid;gap:2px}.mission-heading small{font-size:.78rem;font-weight:450;color:#587168}
   .mission-state-chip{padding:4px 8px;border-radius:999px;background:#edf3ef;color:#496359;font-size:.76rem;font-weight:650;white-space:nowrap}
   .mission-panel-body{padding:0 16px 15px;border-top:1px solid #e8eeea}
@@ -79,7 +92,17 @@
   #mir130-start{width:100%;min-height:44px;border-color:#227553;background:#267b59;color:#fff;font-weight:700}
   #mir130-start:hover:not(:disabled){background:#1d684a}
   #mir130-control-status{margin-top:7px;font-size:.8rem;color:#5c5a4b}
-  @media(max-width:700px){.mission-panel{margin:4px 10px}.mission-panel>summary{padding:10px 12px}.mission-panel-body{padding:0 12px 12px}.mission-grid{grid-template-columns:1fr;gap:9px}.mission-toolbar{align-items:flex-start;flex-direction:column}.mission-toolbar button{width:100%}.mission-beep-buttons{grid-template-columns:1fr}}
+  @media(min-width:1100px){
+    .route-workspace{display:grid;grid-template-columns:clamp(320px,24vw,390px) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+    .mir-panels{display:flex;flex-direction:column;gap:10px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:4px 8px 14px 14px}
+    .mir-panels>details{flex:none;margin:0}
+    .mir-panels .mission-grid{grid-template-columns:minmax(0,1fr)}
+    .mir-panels .mission-toolbar{align-items:flex-start;flex-direction:column}
+  }
+  @media(max-width:1099px){
+    .mir-panels:has(>details[open]){max-height:35dvh;overflow:auto;overscroll-behavior:contain}
+  }
+  @media(max-width:700px){.mir-access-panel,.mission-panel{margin:4px 10px}.mission-panel>summary{padding:10px 12px}.mission-panel-body{padding:0 12px 12px}.mission-grid{grid-template-columns:1fr;gap:9px}.mission-toolbar{align-items:flex-start;flex-direction:column}.mission-toolbar button{width:100%}.mission-beep-buttons{grid-template-columns:1fr}}
   .point-button{position:relative;min-height:44px;display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:#303735;border-color:#495450}
   .point-symbol{display:grid;place-items:center;width:26px;height:26px;flex:none;border:1px solid #70c2a6;border-radius:50%;color:#c8fbea;font-size:.78rem;font-weight:750}
   .point-button[aria-pressed="true"] .point-symbol{background:var(--mint);color:#12271f;border-color:var(--mint)}
@@ -185,8 +208,19 @@
     <div class="brand"><span class="brand-icon"><svg class="icon" aria-hidden="true"><use href="#i-route"/></svg></span><h1>แผนเส้นทาง</h1></div>
     <div class="badges"><button id="focus-robot" class="badge" aria-label="ซูมไปที่ MiR .112" title="ซูมไปที่ MiR .112">MiR .112</button><span class="badge sim">ข้อมูลสด · ทดสอบเสียงจริง</span></div>
   </header>
-<details id="mir-access-audit" style="margin:4px clamp(12px,2vw,32px);padding:5px 9px;border:1px solid #4d7868;border-radius:9px;background:#182822;color:#f3faf7">
-  <summary style="cursor:pointer;font-weight:650">MiR Access &amp; Permission · สถานะการเชื่อมต่อ <span id="mir-gateway-mode" style="float:right;color:#9edcc4">กำลังตรวจสอบ Gateway…</span></summary>
+  <div class="route-workspace">
+    <aside class="mir-panels" aria-label="สถานะและภารกิจ MiR">
+<details id="mir-access-audit" class="mir-access-panel">
+  <summary>
+    <span class="mir-access-heading">
+      <span>MiR Access &amp; Permission</span>
+      <span class="mir-connections" role="status">
+        <span class="mir-connection">MiR .112 <span data-connection-ip="192.168.242.112">กำลังตรวจสอบ</span></span>
+        <span class="mir-connection">MiR .130 <span data-connection-ip="192.168.242.130">กำลังตรวจสอบ</span></span>
+      </span>
+    </span>
+  </summary>
+  <p id="mir-gateway-mode">กำลังตรวจสอบ Gateway…</p>
   <div id="mir-access-cards" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
     <span>กำลังตรวจสิทธิ์หุ่นยนต์…</span>
   </div>
@@ -236,15 +270,15 @@
       })
       .catch(() => { gatewayMode.textContent = 'Gateway: ตรวจสอบไม่ได้'; });
   }).catch(() => {
+    gatewayMode.textContent = 'Gateway: ตรวจสอบไม่ได้';
     cards.firstElementChild.textContent = 'ติดต่อบริการตรวจ Permission ที่พอร์ต 1886 ไม่ได้';
-    note.textContent = 'ข้อมูลสถานะด้านบนอาจยังทำงานได้ แต่ยังโหลดผล Permission Audit ไม่สำเร็จ';
+    note.textContent = 'โหลดผล Permission Audit ไม่สำเร็จ';
   });
 })();
 </script>
 <details id="mir-live-missions" class="mission-panel">
   <summary>
     <span class="mission-heading"><span>Mission Center</span><small>ดูภารกิจของ MiR .112 / .130</small></span>
-    <span id="mir-live-heading-status" class="mission-state-chip">เลือกหุ่นยนต์</span>
   </summary>
   <div class="mission-panel-body">
     <div class="mission-grid">
@@ -300,7 +334,6 @@
 (() => {
   const panel = document.getElementById('mir-live-missions');
   const status = document.getElementById('mir-live-status');
-  const headingStatus = document.getElementById('mir-live-heading-status');
   const robotState = document.getElementById('mir-live-robot-state');
   const count = document.getElementById('mir-live-count');
   const readonlyNote = document.getElementById('mir-live-readonly');
@@ -354,7 +387,6 @@
     readonlyNote.hidden = true;
     confirmation.checked = false;
     updateStartButton();
-    headingStatus.textContent = 'กำลังเชื่อมต่อ ' + label;
     robotState.textContent = 'กำลังอ่านสถานะ';
     status.textContent = 'กำลังอ่านรายการ Mission ของ ' + label + ' ผ่าน Gateway';
     try {
@@ -366,7 +398,6 @@
       if (!response.ok) {
         currentMissions = [];
         renderMissions();
-        headingStatus.textContent = 'ยังเชื่อมต่อไม่ได้';
         robotState.textContent = 'ไม่พร้อม';
         status.textContent = data.error === 'account_missing'
           ? 'ยังไม่มีบัญชีของ ' + label
@@ -388,7 +419,6 @@
       const battery = Number(position?.battery);
       robotState.textContent = state + (Number.isFinite(battery) ? ' · แบต ' + Math.round(battery) + '%' : '');
       robotState.dataset.state = robotReady ? 'ready' : 'unknown';
-      headingStatus.textContent = label + ' · ' + state;
       beepEnabled = health.soundTestEnabled === true;
       for (const robot of health.robotStates || []) {
         beepReady.set(robot.ip, ['ready', 'idle'].includes(String(robot.state || '').trim().toLowerCase()) && !robot.joystickOwner);
@@ -422,7 +452,6 @@
     } catch {
       currentMissions = [];
       renderMissions();
-      headingStatus.textContent = 'เชื่อมต่อไม่ได้';
       robotState.textContent = 'ไม่พร้อม';
       status.textContent = 'ติดต่อบริการอ่านรายการ Mission ที่พอร์ต 1886 ไม่ได้';
     } finally {
@@ -516,6 +545,7 @@
   });
 })();
 </script>
+    </aside>
   <div class="layout">
     <section class="map-frame" aria-label="แผนที่ชั้น 9">
       <div class="map-bar">
@@ -630,6 +660,7 @@
         <ol id="flow-progress" aria-label="สถานะ Mission" hidden></ol>
       </div>
     </aside>
+  </div>
   </div>
 </main>
 
@@ -1308,13 +1339,31 @@
     pin.setAttribute('transform', 'translate(' + position.x + ' ' + position.y + ') rotate(' + pose.heading + ')');
   }
   async function refreshLivePins() {
-    for (const ip of liveLabels.keys()) {
+    await Promise.all([...liveLabels.keys()].map(async ip => {
+      const status = document.querySelector('[data-connection-ip="' + ip + '"]');
+      let state = 'unknown';
+      let label = 'ตรวจสอบไม่ได้';
+      let pose = { mapId: '' };
       try {
         const response = await fetch('http://127.0.0.1:1886/api/route-editor/position?ip=' + encodeURIComponent(ip), { cache: 'no-store', signal: AbortSignal.timeout(8000) });
-        if (!response.ok) throw new Error('offline');
-        drawLivePin(ip, await response.json());
-      } catch { drawLivePin(ip, { mapId: '' }); }
-    }
+        if (response.ok) {
+          pose = await response.json();
+          state = 'connected';
+          label = 'เชื่อมต่อแล้ว';
+        } else if (response.status === 502) {
+          const result = await response.json();
+          if (!result.status) {
+            state = 'unreachable';
+            label = 'ติดต่อไม่ได้';
+          }
+        }
+      } catch {
+        // A failed gateway request leaves this robot's connection unverified.
+      }
+      status.parentElement.dataset.state = state;
+      if (status.textContent !== label) status.textContent = label;
+      drawLivePin(ip, pose);
+    }));
     setTimeout(refreshLivePins, 5000);
   }
 
