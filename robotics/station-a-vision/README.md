@@ -27,6 +27,18 @@ $bottlePython = Join-Path $bottleVenv 'Scripts/python.exe'
 
 เพิ่ม `--pilot` เพื่อทำภาพรวมสำหรับตรวจกรอบตัวอย่าง `drafts.json` เก็บ `source`, `score` และ `result` ให้จับคู่ `source` กับ task เดิม แล้วแนบ `result` เป็น Prediction โดยใช้ชื่อคอนโทรล `label` และภาพ `image` [API นำเข้า Prediction](https://api.labelstud.io/api-reference/api-reference/projects/import-predictions) ตรวจว่ากรอบครอบฝาถึงก้นขวดก่อน Submit และวาดกรอบเองในภาพที่ไม่มีผลร่าง
 
+### ติดตามขวดจากภาพสด RealSense
+
+ใช้ `best.pt` ของ YOLO Detect สองคลาสที่กำหนด `0 = singha` และ `1 = crystal` เปิด PowerShell ในโฟลเดอร์นี้และใช้ Python จาก virtual environment ที่ติดตั้ง `requirements-bottles.txt`
+
+```powershell
+.\Start-StationABottleTracking.ps1 -PythonPath $bottlePython -Model 'C:\StationA\best.pt'
+```
+
+ตรวจ [สถานะบริการติดตาม](http://127.0.0.1:1887/health) แล้วเปิด [Vision QC](http://127.0.0.1:1881/vision-qc-test) บนเครื่องที่เสียบกล้อง กด **เริ่มติดตามขวดสด** หน้าเว็บแสดงกรอบ ยี่ห้อ เลข ID ของ ByteTrack และคะแนนเฉลี่ยจากผลที่ตรงกันหลายเฟรม หากผลยังไม่ตรงกันจะแสดง **ยี่ห้อยังไม่แน่ใจ**
+
+Vision QC ใช้ Node-RED ที่ `1881` และส่งเฟรมไปยัง YOLO/ByteTrack ที่ `127.0.0.1:1887` ในเครื่อง ส่วน `1886` เป็นพอร์ต MiR Gateway ที่ Route Editor ใช้ เมื่อแก้โค้ดปุ่มติดตาม ให้รวมการแก้ `bottle-live-ui.js` ไว้ใน HTML ที่ฝังใน `station-a-realsense-rgb.flow.json` ก่อน deploy
+
 ### ตรวจไฟล์จาก Label Studio ก่อนส่งไปเทรน
 
 จัดชุด export ให้มี `data.yaml`, `images/train/`, `images/val/`, `labels/train/` และ `labels/val/` หากมีชุด `test` ให้จัดแบบเดียวกัน ตัวอย่าง `data.yaml` สำหรับกรณีที่ไฟล์ export ใช้ ID 0 กับ Singha
